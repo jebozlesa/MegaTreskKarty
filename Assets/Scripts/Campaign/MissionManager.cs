@@ -1,4 +1,7 @@
+using System;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class MissionManager : MonoBehaviour
@@ -8,16 +11,22 @@ public class MissionManager : MonoBehaviour
     public GameObject campaignContentRoot;
     public string campaignId = "bushido";
     public CampaignOnlineService campaignService;
+    public ConfirmDialogController progressUnavailableDialog;
 
     private bool warnedMissingCampaignContentRoot;
 
-    private async void Start()
+    private void Start()
     {
         SetCampaignContentVisible(false);
+        ApplyLevelAccess(0, 1);
+        _ = LoadProgressAsync();
+    }
+
+    private async Task LoadProgressAsync()
+    {
         SceneLoadingOverlay.SetMessage("LOADING...");
         SceneLoadingOverlay.Show();
         ApplyLevelAccess(0, 1);
-
         try
         {
             string playerId = PlayFabManagerLogin.Instance != null
@@ -26,12 +35,14 @@ public class MissionManager : MonoBehaviour
             if (string.IsNullOrWhiteSpace(playerId))
             {
                 Debug.LogWarning("[MissionManager] Cannot load Campaign progress without player ID.");
+                ShowProgressUnavailable();
                 return;
             }
 
             if (campaignService == null)
             {
                 Debug.LogError("[MissionManager] campaignService is not assigned.");
+                ShowProgressUnavailable();
                 return;
             }
 
@@ -41,6 +52,7 @@ public class MissionManager : MonoBehaviour
                 Debug.LogWarning(
                     $"[MissionManager] Failed to load Campaign progress. campaign={campaignId}, error={envelope?.error}"
                 );
+                ShowProgressUnavailable();
                 return;
             }
 
@@ -49,11 +61,29 @@ public class MissionManager : MonoBehaviour
                 envelope.progress.visibleCycleStart
             );
         }
+        catch (Exception error)
+        {
+            Debug.LogError($"[MissionManager] Campaign progress request failed: {error}");
+            ShowProgressUnavailable();
+        }
         finally
         {
             SceneLoadingOverlay.Hide();
             SetCampaignContentVisible(true);
         }
+    }
+
+    private void ShowProgressUnavailable()
+    {
+        if (progressUnavailableDialog == null)
+        {
+            Debug.LogError("[MissionManager] progressUnavailableDialog is not assigned.");
+            return;
+        }
+        progressUnavailableDialog.ShowAuthored(
+            () => { _ = LoadProgressAsync(); },
+            () => SceneManager.LoadScene("Main")
+        );
     }
 
     private void ApplyLevelAccess(int highestUnlockedCampaignLevel, int visibleCycleStart)

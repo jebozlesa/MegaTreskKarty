@@ -51,6 +51,21 @@ public class ModeEntrySceneWiringTests
         StringAssert.Contains("m_StringArgument: Settings", scene);
     }
 
+    [Test]
+    public void CampaignProgressFailureHasItsOwnAuthoredRetryDialog()
+    {
+        string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", "Campaign.unity"));
+        string manager = File.ReadAllText(Path.Combine(Application.dataPath, "Scripts", "Campaign", "MissionManager.cs"));
+        StringAssert.Contains("progressUnavailableDialog: {fileID: ", scene);
+        Assert.IsFalse(Regex.IsMatch(scene, @"progressUnavailableDialog: \{fileID: 0\}"));
+        StringAssert.Contains("CampaignProgressUnavailableDialog", scene);
+        StringAssert.Contains("value: RETRY", scene);
+        StringAssert.Contains("m_text: BACK", scene);
+        StringAssert.Contains("m_MethodName: Cancel", scene);
+        StringAssert.Contains("ShowAuthored", manager);
+        Assert.IsFalse(manager.Contains(".Show(\""), "The runtime must not overwrite authored error copy.");
+    }
+
     private static object Field(Component component, string name) => component.GetType()
         .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(component);
 }

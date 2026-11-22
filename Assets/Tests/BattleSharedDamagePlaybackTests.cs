@@ -1408,7 +1408,8 @@ public class BattleSharedDamagePlaybackTests
     {
         string source = ReadProjectFile("Assets", "Scripts", "Campaign", "MissionManager.cs");
 
-        StringAssert.Contains("private async void Start()", source);
+        StringAssert.Contains("private async Task LoadProgressAsync()", source);
+        StringAssert.Contains("_ = LoadProgressAsync();", source);
         Assert.IsFalse(source.Contains("private async void OnEnable()"));
         StringAssert.Contains("campaignService.GetProgressAsync(playerId, campaignId)", source);
         StringAssert.IsMatch(
