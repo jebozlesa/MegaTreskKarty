@@ -5,10 +5,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class CampaignOnlineShellController : MonoBehaviour
 {
+    private const float WinReturnDelaySeconds = 2f;
     private static bool VerboseCampaignShellLogs => true;
 
     [Header("Dependencies")]
@@ -914,6 +916,16 @@ public class CampaignOnlineShellController : MonoBehaviour
         yield return StartCoroutine(
             PlayCardProgressionFeedback(envelope.cardProgression, previousPlayerSelectedCardId)
         );
+
+        if (envelope.runEnded && envelope.runStatus == "won")
+        {
+            yield return new WaitForSeconds(WinReturnDelaySeconds);
+            if (this != null && !isShuttingDown)
+            {
+                SceneManager.LoadScene("Campaign");
+            }
+            yield break;
+        }
 
         isBusy = false;
         UpdateAttackButtons();
