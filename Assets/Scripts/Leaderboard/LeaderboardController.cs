@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class LeaderboardController : MonoBehaviour
@@ -29,6 +30,7 @@ public class LeaderboardController : MonoBehaviour
     [Header("View State")]
     public GameObject contentRoot;
     public GameObject errorPanel;
+    [SerializeField] private ConfirmDialogController serviceUnavailableDialog;
     public Image backgroundImage;
     public List<ModeBackgroundBinding> modeBackgrounds = new List<ModeBackgroundBinding>();
 
@@ -124,7 +126,7 @@ public class LeaderboardController : MonoBehaviour
             playerId,
             normalizedMode
         );
-        if (requestVersion != loadVersion)
+        if (this == null || requestVersion != loadVersion)
         {
             Debug.LogWarning(
                 $"[LeaderboardController] Stale response ignored: mode={normalizedMode}, request={requestVersion}, current={loadVersion}"
@@ -137,6 +139,13 @@ public class LeaderboardController : MonoBehaviour
                 $"[LeaderboardController] Load failed: mode={normalizedMode}, stage={state?.stage}, error={state?.error}"
             );
             ApplyViewState(isLoading: false, hasError: true);
+            if (normalizedMode == RoyalRumbleMode || state?.stage == "rr_record_recovery")
+            {
+                modeCache.Remove(normalizedMode);
+                serviceUnavailableDialog?.ShowAuthored(
+                    () => { _ = LoadModeAsync(normalizedMode); },
+                    () => SceneManager.LoadScene("Main"));
+            }
             return false;
         }
 

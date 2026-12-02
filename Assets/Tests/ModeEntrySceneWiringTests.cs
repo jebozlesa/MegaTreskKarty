@@ -66,6 +66,70 @@ public class ModeEntrySceneWiringTests
         Assert.IsFalse(manager.Contains(".Show(\""), "The runtime must not overwrite authored error copy.");
     }
 
+    [Test]
+    public void RoyalRumbleUsesTheSameAuthoredRetryAndBackInGameAndLeaderboard()
+    {
+        const string relativePath = "Prefabs/ModeEntry/ServiceUnavailableRetryDialog.prefab";
+        Type database = Type.GetType("UnityEditor.AssetDatabase, UnityEditor.CoreModule", true);
+        MethodInfo load = database.GetMethod("LoadAssetAtPath", new[] { typeof(string), typeof(Type) });
+        var prefab = (GameObject)load.Invoke(null, new object[] { "Assets/" + relativePath, typeof(GameObject) });
+        Assert.IsNotNull(prefab);
+        Assert.IsFalse(prefab.activeSelf);
+        Component dialog = prefab.GetComponent(Type.GetType("ConfirmDialogController, Assembly-CSharp", true));
+        Assert.AreSame(prefab, Field(dialog, "panelRoot"));
+        var actions = new System.Collections.Generic.List<string>();
+        foreach (Button button in prefab.GetComponentsInChildren<Button>(true))
+        {
+            Component custom = button.GetComponent(Type.GetType("CustomButton, Assembly-CSharp", true));
+            var click = (UnityEvent)custom.GetType().GetField("onDelayedClick").GetValue(custom);
+            Assert.AreEqual(1, click.GetPersistentEventCount());
+            Assert.AreSame(dialog, click.GetPersistentTarget(0));
+            actions.Add(click.GetPersistentMethodName(0));
+        }
+        CollectionAssert.AreEquivalent(new[] { "Confirm", "Cancel" }, actions);
+
+        string meta = File.ReadAllText(Path.Combine(Application.dataPath, relativePath + ".meta"));
+        string prefabGuid = Regex.Match(meta, @"guid: (\w+)").Groups[1].Value;
+        foreach (string sceneName in new[] { "Game", "Leaderboard" })
+        {
+            string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", sceneName + ".unity"));
+            StringAssert.Contains("guid: " + prefabGuid, scene);
+            StringAssert.IsMatch(@"serviceUnavailableDialog: \{fileID: [1-9]\d*\}", scene);
+        }
+    }
+
+    [Test]
+    public void RoyalRumbleRecordFailureLocksTheAttackAndShowsRetry()
+    {
+        var root = new GameObject("RR test", typeof(RectTransform), typeof(Canvas));
+        root.SetActive(false);
+        try
+        {
+            Type shellType = Type.GetType("RoyalRumbleShellController, Assembly-CSharp", true);
+            var shell = root.AddComponent(shellType);
+            var buttonObject = new GameObject("Attack", typeof(RectTransform), typeof(Button));
+            buttonObject.transform.SetParent(root.transform, false);
+            var button = buttonObject.GetComponent<Button>();
+            shellType.GetField("attackButton1").SetValue(shell, button);
+
+            var panel = new GameObject("Recovery", typeof(RectTransform));
+            panel.transform.SetParent(root.transform, false);
+            var dialog = panel.AddComponent(Type.GetType("ConfirmDialogController, Assembly-CSharp", true));
+            panel.SetActive(false);
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            shellType.GetField("serviceUnavailableDialog", privateInstance).SetValue(shell, dialog);
+
+            shellType.GetMethod("ShowRecordRetry", privateInstance).Invoke(shell, null);
+            Assert.IsFalse(button.interactable);
+            Assert.AreEqual(true, shellType.GetField("isBusy", privateInstance).GetValue(shell));
+            Assert.IsTrue(panel.activeSelf);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
     private static object Field(Component component, string name) => component.GetType()
         .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(component);
 }

@@ -16,6 +16,7 @@ using UnityEngine.UI;
 public class RoyalRumbleShellController : MonoBehaviour
 {
     private const string LeaderboardScene = "Leaderboard";
+    private const string RecordSyncUnavailable = "rr_record_sync_unavailable";
     private const float RunEndLeaderboardDelaySeconds = 2f;
     private static bool VerboseShellLogs => true;
     private static RoyalRumbleShellController activeInstance;
@@ -38,6 +39,7 @@ public class RoyalRumbleShellController : MonoBehaviour
     public GameObject playerBoard;
     public GameObject enemyBoard;
     public GameObject startupControlPanel;
+    [SerializeField] private ConfirmDialogController serviceUnavailableDialog;
 
     [Header("Attack UI")]
     public Button attackButton1;
@@ -146,6 +148,7 @@ public class RoyalRumbleShellController : MonoBehaviour
         bool keepLoadingOverlayVisible = false;
         isBusy = true;
         hasStartedRun = true;
+        currentSession = null;
         SetStartupUiVisible(false);
         SceneLoadingOverlay.Show();
 
@@ -179,14 +182,13 @@ public class RoyalRumbleShellController : MonoBehaviour
                 return;
             }
 
-            if (sessionEnvelope?.session == null)
+            if (sessionEnvelope?.success != true || sessionEnvelope.session == null)
             {
                 SetStatus("Failed to create Royal Rumble session.");
                 Debug.LogWarning(
                     "[RoyalRumbleShellController] RR shell failed to create a session."
                 );
-                isBusy = false;
-                hasStartedRun = false;
+                ShowStartupRetry();
                 return;
             }
 
@@ -196,7 +198,7 @@ public class RoyalRumbleShellController : MonoBehaviour
                 $"[RoyalRumbleShellController] RR shell created session {currentSession.sessionId} with status {currentSession.status}."
             );
 
-            await EnsureDecksLoadedAsync();
+            if (!await EnsureDecksLoadedAsync()) return;
             if (this == null || isShuttingDown)
             {
                 return;
@@ -244,6 +246,12 @@ public class RoyalRumbleShellController : MonoBehaviour
             SetStartupUiVisible(true);
             StartCoroutine(PlayInitialOpeningSequence());
         }
+        catch (System.Exception error)
+        {
+            if (this == null || isShuttingDown) return;
+            Debug.LogError($"[RoyalRumbleShellController] RR startup failed: {error.Message}");
+            ShowStartupRetry();
+        }
         finally
         {
             if (!keepLoadingOverlayVisible)
@@ -251,6 +259,25 @@ public class RoyalRumbleShellController : MonoBehaviour
                 SceneLoadingOverlay.Hide();
             }
         }
+    }
+
+    private void ShowStartupRetry()
+    {
+        isBusy = false;
+        hasStartedRun = false;
+        currentSession = null;
+        UpdateAttackButtons();
+        ShowServiceUnavailable(() => { _ = StartFreshRunAsync(); });
+    }
+
+    private void ShowServiceUnavailable(System.Action retry)
+    {
+        if (serviceUnavailableDialog == null)
+        {
+            Debug.LogError("[RoyalRumbleShellController] Service-unavailable dialog is not assigned.");
+            return;
+        }
+        serviceUnavailableDialog.ShowAuthored(retry, () => SceneManager.LoadScene("Main"));
     }
 
     private void SetStartupUiVisible(bool isVisible)
@@ -443,11 +470,11 @@ public class RoyalRumbleShellController : MonoBehaviour
         }
     }
 
-    private async Task EnsureDecksLoadedAsync()
+    private async Task<bool> EnsureDecksLoadedAsync()
     {
         if (currentSession == null)
         {
-            return;
+            return false;
         }
 
         if (
@@ -458,7 +485,8 @@ public class RoyalRumbleShellController : MonoBehaviour
         {
             RoyalRumbleSessionEnvelopeDto playerDeckEnvelope =
                 await royalRumbleService.LoadPlayerDeckAsync(currentSession.sessionId, playerId);
-            if (playerDeckEnvelope?.session != null)
+            if (this == null || isShuttingDown) return false;
+            if (playerDeckEnvelope?.success == true && playerDeckEnvelope.session != null)
             {
                 currentSession = playerDeckEnvelope.session;
                 SyncRoyalRumbleRecordDisplay(null, "load_player_deck");
@@ -469,6 +497,8 @@ public class RoyalRumbleShellController : MonoBehaviour
             else
             {
                 Debug.LogWarning("[RoyalRumbleShellController] Failed to load RR player deck.");
+                ShowStartupRetry();
+                return false;
             }
         }
 
@@ -480,7 +510,8 @@ public class RoyalRumbleShellController : MonoBehaviour
         {
             RoyalRumbleSessionEnvelopeDto enemyDeckEnvelope =
                 await royalRumbleService.LoadEnemyDeckAsync(currentSession.sessionId, playerId);
-            if (enemyDeckEnvelope?.session != null)
+            if (this == null || isShuttingDown) return false;
+            if (enemyDeckEnvelope?.success == true && enemyDeckEnvelope.session != null)
             {
                 currentSession = enemyDeckEnvelope.session;
                 SyncRoyalRumbleRecordDisplay(null, "load_enemy_deck");
@@ -491,8 +522,11 @@ public class RoyalRumbleShellController : MonoBehaviour
             else
             {
                 Debug.LogWarning("[RoyalRumbleShellController] Failed to load RR enemy deck.");
+                ShowStartupRetry();
+                return false;
             }
         }
+        return true;
     }
 
     private IEnumerator PlayInitialOpeningSequence()
@@ -871,6 +905,12 @@ public class RoyalRumbleShellController : MonoBehaviour
 
         if (envelope?.battleResult == null)
         {
+            if (envelope?.error == RecordSyncUnavailable)
+            {
+                tutorialController?.OnAttackSubmissionFailed();
+                ShowRecordRetry();
+                yield break;
+            }
             SetStatus("Battle failed.");
             isBusy = false;
             tutorialController?.OnAttackSubmissionFailed();
@@ -979,10 +1019,62 @@ public class RoyalRumbleShellController : MonoBehaviour
             }
         }
 
+        if (envelope.recordSync?.pending == true)
+        {
+            ShowRecordRetry();
+            yield break;
+        }
+
         if (envelope.runEnded)
         {
             yield return StartCoroutine(ReturnToLeaderboardAfterRunEnd());
             yield break;
+        }
+
+        isBusy = false;
+        UpdateAttackButtons();
+    }
+
+    private void ShowRecordRetry()
+    {
+        isBusy = true;
+        UpdateAttackButtons();
+        ShowServiceUnavailable(() => { _ = RetryRecordSyncAsync(); });
+    }
+
+    private async Task RetryRecordSyncAsync()
+    {
+        string sessionId = currentSession?.sessionId;
+        if (string.IsNullOrEmpty(sessionId) || isShuttingDown) return;
+
+        RoyalRumbleSessionEnvelopeDto recovered = null;
+        SceneLoadingOverlay.Show();
+        try
+        {
+            recovered = await royalRumbleService.GetSessionAsync(sessionId, playerId);
+        }
+        catch (System.Exception error)
+        {
+            Debug.LogError($"[RoyalRumbleShellController] RR record retry failed: {error.Message}");
+        }
+        finally
+        {
+            if (this != null && !isShuttingDown) SceneLoadingOverlay.Hide();
+        }
+
+        if (this == null || isShuttingDown) return;
+        if (recovered?.success != true || recovered.session?.sessionId != sessionId)
+        {
+            ShowRecordRetry();
+            return;
+        }
+
+        currentSession = recovered.session;
+        SyncRoyalRumbleRecordDisplay(null, "record_retry");
+        if (currentSession.status == "won" || currentSession.status == "lost")
+        {
+            StartCoroutine(ReturnToLeaderboardAfterRunEnd());
+            return;
         }
 
         isBusy = false;
