@@ -116,7 +116,14 @@ public class MultiplayerScoreLimitRegressionTests
             "MultiplayerService.cs"
         ));
 
-        StringAssert.Contains("SceneManager.LoadScene(LeaderboardScene);", source);
+        int route = source.IndexOf("private IEnumerator ReturnToLeaderboardAfterResultDelay()", System.StringComparison.Ordinal);
+        Assert.GreaterOrEqual(route, 0);
+        int delay = source.IndexOf("yield return new WaitForSeconds(2f);", route, System.StringComparison.Ordinal);
+        int preference = source.IndexOf("LeaderboardController.QueueInitialMode(\"mp\")", route, System.StringComparison.Ordinal);
+        int sceneLoad = source.IndexOf("SceneManager.LoadScene(LeaderboardScene);", route, System.StringComparison.Ordinal);
+        Assert.Greater(delay, route);
+        Assert.Greater(preference, delay);
+        Assert.Greater(sceneLoad, preference);
         StringAssert.DoesNotContain("ReturnToMainAfterCompletedPlayback", source);
     }
 

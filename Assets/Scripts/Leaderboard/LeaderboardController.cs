@@ -17,6 +17,7 @@ public class LeaderboardController : MonoBehaviour
 
     private const string MultiplayerMode = "mp";
     private const string RoyalRumbleMode = "rr";
+    private const string BushidoMode = "campaign:bushido";
     private static string nextInitialMode;
 
     [Header("Service")]
@@ -34,7 +35,7 @@ public class LeaderboardController : MonoBehaviour
     public Image backgroundImage;
     public List<ModeBackgroundBinding> modeBackgrounds = new List<ModeBackgroundBinding>();
 
-    public string SelectedMode { get; private set; } = MultiplayerMode;
+    public string SelectedMode { get; private set; } = RoyalRumbleMode;
 
     private readonly List<string> availableModes = new List<string>();
     private readonly Dictionary<string, LeaderboardStateResponse> modeCache =
@@ -63,7 +64,7 @@ public class LeaderboardController : MonoBehaviour
     {
         string initialMode = nextInitialMode;
         nextInitialMode = null;
-        return initialMode ?? MultiplayerMode;
+        return initialMode ?? RoyalRumbleMode;
     }
 
     public async void SelectNextMode()
@@ -139,7 +140,8 @@ public class LeaderboardController : MonoBehaviour
                 $"[LeaderboardController] Load failed: mode={normalizedMode}, stage={state?.stage}, error={state?.error}"
             );
             ApplyViewState(isLoading: false, hasError: true);
-            if (normalizedMode == RoyalRumbleMode || state?.stage == "rr_record_recovery")
+            if (normalizedMode == RoyalRumbleMode || normalizedMode == BushidoMode
+                || state?.stage == "rr_record_recovery")
             {
                 modeCache.Remove(normalizedMode);
                 serviceUnavailableDialog?.ShowAuthored(
@@ -300,7 +302,8 @@ public class LeaderboardController : MonoBehaviour
             && errorPanel != null
             && backgroundImage != null
             && HasBackground(MultiplayerMode)
-            && HasBackground(RoyalRumbleMode);
+            && HasBackground(RoyalRumbleMode)
+            && HasBackground(BushidoMode);
         if (!valid)
         {
             Debug.LogError("[LeaderboardController] Required scene references are not assigned");
@@ -326,16 +329,17 @@ public class LeaderboardController : MonoBehaviour
 
     private static bool IsValidAvailableModes(List<string> modes)
     {
-        if (modes.Count == 1) return modes[0] == RoyalRumbleMode;
-        return modes.Count == 2
-            && modes[0] == MultiplayerMode
-            && modes[1] == RoyalRumbleMode;
+        int bushidoIndex = modes.Count > 1 && modes[1] == MultiplayerMode ? 2 : 1;
+        return modes[0] == RoyalRumbleMode
+            && (modes.Count == bushidoIndex
+                || (modes.Count == bushidoIndex + 1 && modes[bushidoIndex] == BushidoMode));
     }
 
     private static string NormalizeMode(string mode)
     {
         if (mode == MultiplayerMode) return MultiplayerMode;
         if (mode == RoyalRumbleMode) return RoyalRumbleMode;
+        if (mode == BushidoMode) return BushidoMode;
         return null;
     }
 

@@ -1345,6 +1345,8 @@ MonoBehaviour:
     sprite: {fileID: 6975616415285851117, guid: 39700e9bfa7d3cb42adf14e74046a21e, type: 3}
   - mode: rr
     sprite: {fileID: -3169739845866563656, guid: df69a7220dfc0964ca41540f3288765e, type: 3}
+  - mode: campaign:bushido
+    sprite: {fileID: -3830338963656951320, guid: 0e60d8de28686aa49aa462fc0518f9ce, type: 3}
 --- !u!114 &1957344340
 MonoBehaviour:
   m_ObjectHideFlags: 0

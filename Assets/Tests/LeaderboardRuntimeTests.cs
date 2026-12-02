@@ -14,6 +14,7 @@ using UnityEngine.UI;
 
 public class LeaderboardRuntimeTests
 {
+    private const string BushidoMode = "campaign:bushido";
     private readonly List<GameObject> createdObjects = new List<GameObject>();
 
     [TearDown]
@@ -31,15 +32,16 @@ public class LeaderboardRuntimeTests
     {
         Type stateType = Runtime("LeaderboardStateResponse");
         object state = JsonUtility.FromJson(
-            "{\"success\":true,\"mode\":\"mp\",\"availableModes\":[\"mp\",\"rr\"],\"currentPlayerId\":\"me\",\"entries\":[{\"rank\":92,\"playerId\":\"me\",\"displayName\":\"ME\",\"score\":1016}]}",
+            "{\"success\":true,\"mode\":\"campaign:bushido\",\"availableModes\":[\"rr\",\"mp\",\"campaign:bushido\"],\"currentPlayerId\":\"me\",\"entries\":[{\"rank\":92,\"playerId\":\"me\",\"displayName\":\"ME\",\"score\":11}]}",
             stateType
         );
 
-        Assert.AreEqual("mp", Field(state, "mode"));
-        CollectionAssert.AreEqual(new[] { "mp", "rr" }, (IList)Field(state, "availableModes"));
+        Assert.AreEqual(BushidoMode, Field(state, "mode"));
+        CollectionAssert.AreEqual(new[] { "rr", "mp", BushidoMode }, (IList)Field(state, "availableModes"));
         Assert.AreEqual("me", Field(state, "currentPlayerId"));
         IList entries = (IList)Field(state, "entries");
         Assert.AreEqual(92, Field(entries[0], "rank"));
+        Assert.AreEqual(11, Field(entries[0], "score"));
         Assert.IsNull(stateType.GetField("currentPlayer"),
             "The retired private/current-player status contract must not survive in the DTO.");
         Assert.IsNull(RuntimeOrNull("LeaderboardCurrentPlayerDto"));
@@ -62,10 +64,66 @@ public class LeaderboardRuntimeTests
     }
 
     [Test]
+    public async Task FailedBushidoReadShowsDialogAndRetryLoadsBushidoAgain()
+    {
+        Component controller = CreateController(out _);
+        ((Behaviour)controller).enabled = false;
+        SetField(controller, "leaderboardService", Create("Service").AddComponent(Runtime("LeaderboardService")));
+        IList backgrounds = (IList)Field(controller, "modeBackgrounds");
+        Type bindingType = controller.GetType().GetNestedType("ModeBackgroundBinding");
+        Sprite sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.zero);
+        foreach (string mode in new[] { "mp", "rr", BushidoMode })
+        {
+            object binding = Activator.CreateInstance(bindingType);
+            SetField(binding, "mode", mode);
+            SetField(binding, "sprite", sprite);
+            backgrounds.Add(binding);
+        }
+
+        GameObject popup = CreateUi("Retry dialog");
+        Component dialog = popup.AddComponent(Runtime("ConfirmDialogController"));
+        popup.SetActive(false);
+        controller.GetType().GetField("serviceUnavailableDialog", BindingFlags.Instance | BindingFlags.NonPublic)
+            .SetValue(controller, dialog);
+
+        const string loginKey = "LoggedInPlayerId";
+        bool hadPlayer = PlayerPrefs.HasKey(loginKey);
+        string originalPlayer = PlayerPrefs.GetString(loginKey);
+        PlayerPrefs.SetString(loginKey, "leaderboard-test-player");
+        try
+        {
+            ExpectBushidoReadFailure();
+            var read = (Task<bool>)controller.GetType().GetMethod("LoadModeAsync")
+                .Invoke(controller, new object[] { BushidoMode });
+            Assert.IsFalse(await read);
+            Assert.IsTrue(popup.activeSelf);
+
+            ExpectBushidoReadFailure();
+            dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
+            Assert.IsTrue(popup.activeSelf, "Retry should reopen the dialog if the same read fails again.");
+            Assert.AreEqual(BushidoMode, controller.GetType().GetProperty("SelectedMode").GetValue(controller));
+        }
+        finally
+        {
+            if (hadPlayer) PlayerPrefs.SetString(loginKey, originalPlayer);
+            else PlayerPrefs.DeleteKey(loginKey);
+            UnityEngine.Object.DestroyImmediate(sprite);
+        }
+    }
+
+    private static void ExpectBushidoReadFailure()
+    {
+        LogAssert.Expect(LogType.Error,
+            "[LeaderboardService] GetLeaderboardStateAsync(campaign:bushido): serverFunctionsManager is not assigned");
+        LogAssert.Expect(LogType.Error,
+            "[LeaderboardController] Load failed: mode=campaign:bushido, stage=, error=");
+    }
+
+    [Test]
     public void AcceptedStateRendersOnlyPublicRowsHighlightsCurrentAndCachesMode()
     {
         Component controller = CreateController(out Transform rows);
-        object state = CreateState("mp", new[] { "mp", "rr" }, "me", new[]
+        object state = CreateState("mp", new[] { "rr", "mp", BushidoMode }, "me", new[]
         {
             Entry(91, "above", "ABOVE", 1040),
             Entry(92, "me", "ME", 1016),
@@ -85,38 +143,66 @@ public class LeaderboardRuntimeTests
     }
 
     [Test]
-    public void AvailableModesCycleAndSingleRrModeCannotExposeMp()
+    public void AvailableModesCycleFromRrToMpToBushidoAndSkipUnavailableMp()
     {
         Component controller = CreateController(out _);
-        ApplyLoadedState(controller, CreateState(
-            "mp", new[] { "mp", "rr" }, "me", new object[0]));
+        string[] allModes = { "rr", "mp", BushidoMode };
+        ApplyLoadedState(controller, CreateState("rr", allModes, "me", new object[0]));
+        Assert.AreEqual("mp", ResolveRelativeMode(controller, 1));
+        Assert.AreEqual(BushidoMode, ResolveRelativeMode(controller, -1));
 
-        Assert.AreEqual("rr", ResolveRelativeMode(controller, 1));
+        ApplyLoadedState(controller, CreateState("mp", allModes, "me", new object[0]));
+        Assert.AreEqual(BushidoMode, ResolveRelativeMode(controller, 1));
         Assert.AreEqual("rr", ResolveRelativeMode(controller, -1));
 
-        ApplyLoadedState(controller, CreateState(
-            "rr", new[] { "rr" }, "me", new object[0]));
+        ApplyLoadedState(controller, CreateState(BushidoMode, allModes, "me", new object[0]));
         Assert.AreEqual("rr", ResolveRelativeMode(controller, 1));
-        Assert.AreEqual("rr", ResolveRelativeMode(controller, -1));
+
+        ApplyLoadedState(controller, CreateState(
+            "rr", new[] { "rr", BushidoMode }, "me", new object[0]));
+        Assert.AreEqual(BushidoMode, ResolveRelativeMode(controller, 1));
+        Assert.AreEqual(BushidoMode, ResolveRelativeMode(controller, -1));
         CollectionAssert.AreEqual(
-            new[] { "rr" },
+            new[] { "rr", BushidoMode },
             (IList)PrivateField(controller, "availableModes")
         );
+        ApplyLoadedState(controller, CreateState(
+            BushidoMode, new[] { "rr", BushidoMode }, "me", new object[0]));
+        Assert.AreEqual("rr", ResolveRelativeMode(controller, 1));
     }
 
     [Test]
-    public void UnknownResolvedModeIsRejectedInsteadOfSilentlyBecomingMp()
+    public void ModeListsKeepOnlyAvailableModesInTheirAgreedOrder()
     {
-        object state = CreateState(
-            "campaign", new[] { "campaign" }, "me", new object[0]);
-
-        Assert.IsFalse((bool)Runtime("LeaderboardController")
-            .GetMethod("IsValidState", BindingFlags.Static | BindingFlags.NonPublic)
-            .Invoke(null, new[] { state }));
+        Assert.IsTrue(IsValidState(CreateState(BushidoMode, new[] { "rr", "mp", BushidoMode }, "me", new object[0])));
+        Assert.IsTrue(IsValidState(CreateState(BushidoMode, new[] { "rr", BushidoMode }, "me", new object[0])));
+        Assert.IsTrue(IsValidState(CreateState("mp", new[] { "rr", "mp" }, "me", new object[0])));
+        Assert.IsTrue(IsValidState(CreateState("rr", new[] { "rr" }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState(BushidoMode, new[] { "rr", "mp" }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState(BushidoMode, new[] { BushidoMode }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState("mp", new[] { "rr", BushidoMode }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState("rr", new[] { "rr", BushidoMode, BushidoMode }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState(BushidoMode, new[] { BushidoMode, "rr" }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState("rr", new[] { "mp", "rr", BushidoMode }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState("rr", new[] { "rr", BushidoMode, "mp" }, "me", new object[0])));
+        Assert.IsFalse(IsValidState(CreateState("campaign", new[] { "rr", BushidoMode }, "me", new object[0])));
     }
 
     [Test]
-    public void InitialModeRequestIsValidatedConsumedOnceAndDefaultsToMp()
+    public void SwipeSkipsBushidoWhenTheServerOmitsIt()
+    {
+        Component controller = CreateController(out _);
+        ApplyLoadedState(controller, CreateState("rr", new[] { "rr", "mp" }, "me", new object[0]));
+        Assert.AreEqual("mp", ResolveRelativeMode(controller, 1));
+        ApplyLoadedState(controller, CreateState("mp", new[] { "rr", "mp" }, "me", new object[0]));
+        Assert.AreEqual("rr", ResolveRelativeMode(controller, -1));
+        ApplyLoadedState(controller, CreateState("rr", new[] { "rr" }, "me", new object[0]));
+        Assert.AreEqual("rr", ResolveRelativeMode(controller, 1));
+        Assert.AreEqual("rr", ResolveRelativeMode(controller, -1));
+    }
+
+    [Test]
+    public void InitialModeDefaultsToRrAndConsumesAnExplicitDestinationOnce()
     {
         Type controller = Runtime("LeaderboardController");
         MethodInfo queue = controller.GetMethod(
@@ -130,17 +216,22 @@ public class LeaderboardRuntimeTests
 
         Assert.IsNotNull(queue, "LeaderboardController must own the one-shot mode handoff.");
         Assert.IsNotNull(consume, "LeaderboardController must consume the handoff before loading.");
+        Component instance = Create("Opening leaderboard").AddComponent(controller);
+        Assert.AreEqual("rr", controller.GetProperty("SelectedMode").GetValue(instance));
+        Assert.AreEqual("rr", consume.Invoke(null, null));
+        Assert.IsTrue((bool)queue.Invoke(null, new object[] { "mp" }));
         Assert.AreEqual("mp", consume.Invoke(null, null));
+        Assert.AreEqual("rr", consume.Invoke(null, null), "An MP result must not affect a later Main-menu visit.");
+
         Assert.IsTrue((bool)queue.Invoke(null, new object[] { "rr" }));
         Assert.AreEqual("rr", consume.Invoke(null, null));
-        Assert.AreEqual("mp", consume.Invoke(null, null), "The RR request must not leak into later visits.");
 
         LogAssert.Expect(
             LogType.Error,
             "[LeaderboardController] Unsupported initial leaderboard mode: campaign"
         );
         Assert.IsFalse((bool)queue.Invoke(null, new object[] { "campaign" }));
-        Assert.AreEqual("mp", consume.Invoke(null, null));
+        Assert.AreEqual("rr", consume.Invoke(null, null));
     }
 
     [Test]
@@ -254,6 +345,13 @@ public class LeaderboardRuntimeTests
         StringAssert.DoesNotContain("backgroundImage: {fileID: 0}", scene);
         StringAssert.Contains("mode: mp", scene);
         StringAssert.Contains("mode: rr", scene);
+        string bushidoMeta = File.ReadAllText(Path.Combine(
+            Application.dataPath, "Resources", "Backgrounds", "libraryBushido.png.meta"));
+        Match bushidoGuid = Regex.Match(bushidoMeta, @"(?m)^guid:\s*(?<value>\S+)");
+        Assert.IsTrue(bushidoGuid.Success);
+        StringAssert.IsMatch(
+            @"mode: campaign:bushido\r?\n\s+sprite: \{fileID: -?[1-9]\d*, guid: "
+            + bushidoGuid.Groups["value"].Value + ",", scene);
         StringAssert.Contains("minimumSwipeDistance: 80", scene);
         Assert.AreEqual(1, Regex.Matches(scene, "m_MethodName: SelectNextMode").Count);
         Assert.AreEqual(1, Regex.Matches(scene, "m_MethodName: SelectPreviousMode").Count);
@@ -313,6 +411,11 @@ public class LeaderboardRuntimeTests
         controller.GetType().GetMethod("ApplyLoadedState", BindingFlags.Instance | BindingFlags.NonPublic)
             .Invoke(controller, new[] { state });
     }
+
+    private static bool IsValidState(object state) =>
+        (bool)Runtime("LeaderboardController")
+            .GetMethod("IsValidState", BindingFlags.Static | BindingFlags.NonPublic)
+            .Invoke(null, new[] { state });
 
     private static string ResolveRelativeMode(Component controller, int direction)
     {

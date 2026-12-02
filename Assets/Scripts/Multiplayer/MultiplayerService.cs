@@ -200,6 +200,11 @@ public class MultiplayerService : MonoBehaviour
     private IEnumerator ReturnToLeaderboardAfterResultDelay()
     {
         yield return new WaitForSeconds(2f);
+        if (!LeaderboardController.QueueInitialMode("mp"))
+        {
+            Debug.LogError("[MultiplayerService] Failed to queue the MP leaderboard mode.");
+            yield break;
+        }
         SceneManager.LoadScene(LeaderboardScene);
     }
 
