@@ -1,9 +1,14 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 public class LoadingOverlayRegressionTests
 {
@@ -61,6 +66,58 @@ public class LoadingOverlayRegressionTests
         InvokeOverlayMethod("SetMessage", "CONNECTING...");
 
         Assert.AreEqual("CONNECTING...", ReadTextProperty(label));
+    }
+
+    [UnityTest]
+    public IEnumerator LobbyLoadingLetsTheFittedCancelButtonReceiveClicksWhileWaiting()
+    {
+        var canvas = new GameObject("Lobby Canvas", typeof(Canvas), typeof(GraphicRaycaster));
+        createdObjects.Add(canvas);
+        canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        var exit = new GameObject("Exit", typeof(Image), typeof(Button));
+        exit.transform.SetParent(canvas.transform, false);
+        ((RectTransform)exit.transform).anchoredPosition = new Vector2(70, 0);
+
+        var cancelLayer = new GameObject("Connect Safe Area", typeof(RectTransform), FindAssemblyType("SafeAreaLayout"));
+        cancelLayer.transform.SetParent(canvas.transform, false);
+        var cancel = new GameObject("Connect", typeof(Image), typeof(Button));
+        cancel.transform.SetParent(cancelLayer.transform, false);
+        ((RectTransform)cancel.transform).sizeDelta = new Vector2(100, 100);
+
+        var loading = new GameObject("Loading", typeof(Image), FindAssemblyType("LoadingOverlayView"));
+        loading.transform.SetParent(canvas.transform, false);
+
+        var lobbyObject = new GameObject("Lobby Controller");
+        createdObjects.Add(lobbyObject);
+        lobbyObject.SetActive(false);
+        Type type = FindAssemblyType("MultiplayerLobbyUI");
+        Component lobby = lobbyObject.AddComponent(type);
+        type.GetField("joinButton").SetValue(lobby, cancel.GetComponent<Button>());
+        MethodInfo setBusy = type.GetMethod("SetBusy", BindingFlags.Instance | BindingFlags.NonPublic);
+        Type stateType = setBusy.GetParameters()[0].ParameterType;
+        var raycaster = canvas.GetComponent<GraphicRaycaster>();
+
+        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Waiting"), "SEARCHING FOR PREY...", (object)true });
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        Assert.IsTrue(cancel.GetComponent<Button>().interactable);
+        Assert.AreSame(cancel, Hit(cancel.transform));
+        Assert.AreSame(loading, Hit(exit.transform));
+
+        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Starting"), "CONNECTING...", (object)false });
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        Assert.IsFalse(cancel.GetComponent<Button>().interactable);
+        Assert.AreSame(loading, Hit(cancel.transform));
+
+        GameObject Hit(Transform target)
+        {
+            var pointer = new PointerEventData(null) { position = RectTransformUtility.WorldToScreenPoint(null, target.position) };
+            var results = new List<RaycastResult>();
+            raycaster.Raycast(pointer, results);
+            Assert.IsNotEmpty(results, $"No raycast hit at {pointer.position} for {target.name} in {Screen.width} × {Screen.height}.");
+            return results[0].gameObject;
+        }
     }
 
     [Test]

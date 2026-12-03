@@ -512,10 +512,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
         joinButton.interactable = canCancel;
         if (canCancel)
         {
-            Canvas canvas = joinButton.GetComponentInParent<Canvas>();
-            if (canvas == null || joinButton.transform.parent != canvas.transform)
-                Debug.LogError("[Lobby] ConnectButton must be directly under Canvas to stay above loading.");
-            else joinButton.transform.SetAsLastSibling();
+            SafeAreaLayout layout = joinButton.GetComponentInParent<SafeAreaLayout>();
+            Transform buttonLayer = layout != null ? layout.transform : joinButton.transform;
+            buttonLayer.SetAsLastSibling();
         }
     }
 

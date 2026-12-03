@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEngine;
 
 public class SiegeOngoingActionTests
 {
@@ -149,6 +150,161 @@ public class SiegeOngoingActionTests
         Assert.AreEqual(11, ReadField<int>(steps[4], "Amount"));
         Assert.AreEqual("enemy_card", ReadField<string>(steps[4], "TargetCardId"));
         Assert.AreEqual("ongoingAction", ReadField<string>(steps[4], "Source"));
+    }
+
+    [TestCase("siege", 30, false)]
+    [TestCase("flintlockPistol", 96, true)]
+    [TestCase("artInspiration", 51, true)]
+    [TestCase("artInspiration", 52, true)]
+    public void AttackSelectionUsesPendingActionFromTheUpdatedServerCard(string action, int attackId, bool retained)
+    {
+        string actions = retained
+            ? $"[{{'type':'{action}','sourceAttackId':{attackId},'targetCardId':'original'}}]"
+            : "[]";
+        object serverCard = InvokeSelectedCardFromJson("P1",
+            $"{{'cardId':'survivor','health':40,'maxHealth':40,'ongoingActions':{actions}}}");
+        var probe = new AttackSelectionProbe
+        {
+            Pending = Runtime("RoyalRumbleTurnAdapter").GetMethod("CreatePendingOngoingAction")
+                .Invoke(null, new[] { serverCard }),
+        };
+
+        var root = new GameObject("Replacement attack selection");
+        root.SetActive(false);
+        try
+        {
+            Type cardType = Runtime("Kard");
+            Component card = root.AddComponent(cardType);
+            cardType.GetField("cardId").SetValue(card, "survivor");
+            cardType.GetField("attack1").SetValue(card, attackId);
+            cardType.GetField("attack2").SetValue(card, 1);
+
+            Type selectionType = Runtime("SharedAttackSelectionFlow");
+            var counts = Activator.CreateInstance(selectionType.GetNestedType("AttackCountsState"));
+            counts.GetType().GetField("count2").SetValue(counts, 2);
+            var pendingProvider = BindProbe(typeof(Func<>), Runtime("PendingOngoingActionTurnData"),
+                probe, nameof(AttackSelectionProbe.GetPending));
+            var submit = BindProbe(typeof(Action<>), Runtime("SelectedAttackData"),
+                probe, nameof(AttackSelectionProbe.CaptureSubmit));
+            bool[] buttons = null;
+            Action<bool, bool, bool, bool> setButtons = (first, second, third, fourth) =>
+                buttons = new[] { first, second, third, fourth };
+            var selection = Activator.CreateInstance(selectionType,
+                new object[] { null, null, "", pendingProvider, submit, setButtons, null });
+            selectionType.GetMethod("PrepareAttackSelection").Invoke(selection, new[] { card, counts, true });
+
+            if (retained)
+            {
+                CollectionAssert.AreEqual(new[] { false, false, false, false }, buttons);
+                Assert.AreEqual(attackId, ReadField<int>(probe.Submitted, "attackId"));
+                Assert.AreEqual(1, ReadField<int>(probe.Submitted, "attackType"));
+                Assert.AreEqual(0, ReadField<int>(probe.Submitted, "attackCount"));
+            }
+            else
+            {
+                Assert.IsNull(probe.Submitted);
+                CollectionAssert.AreEqual(new[] { false, true, false, false }, buttons);
+                selectionType.GetMethod("OnAttackButtonClicked").Invoke(selection, new object[] { 2 });
+                selectionType.GetMethod("OnConfirmAttackClicked").Invoke(selection, null);
+                Assert.AreEqual(1, ReadField<int>(probe.Submitted, "attackId"));
+                Assert.AreEqual(2, ReadField<int>(probe.Submitted, "attackType"));
+            }
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
+    [TestCase("flintlockPistol", "PlayFlintlockPistolShotAnimation", "targetCard", true, 21)]
+    [TestCase("flintlockPistol", "PlayFlintlockPistolShotAnimation", "targetCard", false, 0)]
+    [TestCase("artInspiration", "PlayArtInspirationEndAttackAnimation", "receiver", true, 10)]
+    public void ResolvedActionAnimatesAndDamagesTheReplacement(string action, string animation, string targetArgument,
+        bool hit, int damage)
+    {
+        Type cardType = Runtime("Kard");
+        Type stepType = Runtime("BattleStep");
+        Type contextType = Runtime("BattleTimelinePlaybackContext");
+        var root = new GameObject("Replacement playback", typeof(RectTransform));
+        root.SetActive(false);
+        try
+        {
+            Component CreateCard(string id, int health)
+            {
+                var child = new GameObject(id, typeof(RectTransform));
+                child.transform.SetParent(root.transform, false);
+                Component card = child.AddComponent(cardType);
+                cardType.GetField("cardId").SetValue(card, id);
+                cardType.GetField("cardName").SetValue(card, id);
+                cardType.GetProperty("maxHealth").SetValue(card, 40);
+                cardType.GetProperty("health").SetValue(card, health);
+                return card;
+            }
+
+            Component survivor = CreateCard("survivor", 40);
+            Component replacement = CreateCard("replacement", 40);
+            Component original = CreateCard("original", 0);
+            var context = Activator.CreateInstance(contextType);
+            contextType.GetField("PlayerCard").SetValue(context, survivor);
+            contextType.GetField("EnemyCard").SetValue(context, replacement);
+            contextType.GetField("PlayerCardId").SetValue(context, "survivor");
+            contextType.GetField("EnemyCardId").SetValue(context, "replacement");
+            Component attack = root.AddComponent(Runtime("Attack"));
+            attack.GetType().GetField("attackAnimations").SetValue(attack, root.AddComponent(Runtime("AttackAnimations")));
+            contextType.GetField("AttackComponent").SetValue(context, attack);
+
+            var rawSteps = new List<object>
+            {
+                new Dictionary<string, object> { { "type", "OngoingActionResolved" }, { "actionType", action },
+                    { "actorCardId", "survivor" }, { "targetCardId", "replacement" },
+                    { "attackResult", hit ? "hit" : "miss" }, { "source", "ongoingAction" } },
+            };
+            if (damage > 0)
+            {
+                rawSteps.Add(new Dictionary<string, object> { { "type", "Damage" }, { "actorCardId", "survivor" },
+                    { "targetCardId", "replacement" }, { "amount", damage }, { "source", "ongoingAction" } });
+            }
+            var battleResult = new Dictionary<string, object> { { "timelineV2",
+                new Dictionary<string, object> { { "version", 2 }, { "steps", rawSteps } } } };
+            var steps = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(stepType));
+            foreach (object step in InvokeBattleTimelineBuild(battleResult, out _)) steps.Add(step);
+
+            int animationCount = 0;
+            void Drain(IEnumerator routine)
+            {
+                string name = routine.GetType().Name;
+                if (name.Contains($"<{animation}>"))
+                {
+                    Assert.AreSame(replacement.transform, ReadField<Transform>(routine, targetArgument));
+                    if (action == "flintlockPistol") Assert.AreEqual(hit, ReadField<bool>(routine, "hit"));
+                    animationCount++;
+                    return;
+                }
+                if (name.Contains("<PlayArtInspirationEndAnimation>") || name.Contains("<PlayArtInspirationEndEnemyAnimation>")) return;
+                while (routine.MoveNext()) if (routine.Current is IEnumerator nested) Drain(nested);
+            }
+
+            Drain((IEnumerator)Runtime("BattleTimelinePlayback").GetMethod("Play")
+                .Invoke(null, new object[] { context, steps }));
+            Assert.AreEqual(1, animationCount);
+            Assert.AreEqual(40 - damage, cardType.GetProperty("health").GetValue(replacement));
+            Assert.AreEqual(0, cardType.GetProperty("health").GetValue(original));
+            Assert.AreEqual(40, cardType.GetProperty("health").GetValue(survivor));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
+    private static Type Runtime(string name) => Type.GetType($"{name}, Assembly-CSharp", true);
+
+    private static Delegate BindProbe(Type openDelegate, Type argument, AttackSelectionProbe probe, string method)
+    {
+        return Delegate.CreateDelegate(openDelegate.MakeGenericType(argument), probe,
+            typeof(AttackSelectionProbe).GetMethod(method).MakeGenericMethod(argument));
+    }
+
+    private sealed class AttackSelectionProbe
+    {
+        public object Pending;
+        public object Submitted;
+        public T GetPending<T>() where T : class => Pending as T;
+        public void CaptureSubmit<T>(T attack) => Submitted = attack;
     }
 
     private static object InvokeSelectedCardFromJson(string ownerPlayerId, string json)

@@ -9,7 +9,6 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
     private Vector3 originalLocalPosition;
     private CampaignOnlineShellController controller;
     private Kard kard;
-    private Canvas canvas;
 
     public void Initialize(CampaignOnlineShellController controller, Kard card)
     {
@@ -17,7 +16,6 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
         kard = card != null ? card : GetComponent<Kard>();
         rectTransform = GetComponent<RectTransform>();
         canvasGroup = GetComponent<CanvasGroup>();
-        canvas = GetComponentInParent<Canvas>();
 
         if (kard == null)
         {
@@ -48,13 +46,7 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
             return;
         }
 
-        Vector3 delta = eventData.delta;
-        if (canvas != null && canvas.renderMode != RenderMode.WorldSpace)
-        {
-            delta /= canvas.scaleFactor;
-        }
-
-        rectTransform.position += delta;
+        CardDragPosition.Move(rectTransform, eventData);
     }
 
     public void OnEndDrag(PointerEventData eventData)

@@ -9,7 +9,6 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
     private Vector3 originalLocalPosition;
     private FightSystemMultiplayer fightSystem;
     private Kard kard;
-    private Canvas canvas;
     public MultiplayerBoardManager multiplayerBoardManager;
 
     public void Initialize(FightSystemMultiplayer fightSystem)
@@ -18,7 +17,6 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
         rectTransform = GetComponent<RectTransform>();
         canvasGroup = GetComponent<CanvasGroup>();
         kard = GetComponent<Kard>();
-        canvas = GetComponentInParent<Canvas>();
 
         if (kard == null)
         {
@@ -49,13 +47,7 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
             return;
         }
 
-        Vector3 delta = eventData.delta;
-        if (canvas != null && canvas.renderMode != RenderMode.WorldSpace)
-        {
-            delta /= canvas.scaleFactor;
-        }
-
-        rectTransform.position += delta;
+        CardDragPosition.Move(rectTransform, eventData);
     }
 
     public void OnEndDrag(PointerEventData eventData)

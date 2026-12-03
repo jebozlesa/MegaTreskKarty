@@ -10,7 +10,6 @@ public class RoyalRumbleCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
     private RoyalRumbleBattleCoordinator coordinator;
     private RoyalRumbleShellController shellController;
     private Kard kard;
-    private Canvas canvas;
 
     public void Initialize(RoyalRumbleBattleCoordinator owner)
     {
@@ -31,7 +30,6 @@ public class RoyalRumbleCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
         rectTransform = GetComponent<RectTransform>();
         canvasGroup = GetComponent<CanvasGroup>();
         kard = GetComponent<Kard>();
-        canvas = GetComponentInParent<Canvas>();
 
         if (kard == null)
         {
@@ -62,13 +60,7 @@ public class RoyalRumbleCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
             return;
         }
 
-        Vector3 delta = eventData.delta;
-        if (canvas != null && canvas.renderMode != RenderMode.WorldSpace)
-        {
-            delta /= canvas.scaleFactor;
-        }
-
-        rectTransform.position += delta;
+        CardDragPosition.Move(rectTransform, eventData);
     }
 
     public void OnEndDrag(PointerEventData eventData)

@@ -349,12 +349,17 @@ public class TutorialOnboardingRegressionTests
         string tutorialRoot = ReadYamlObject(scene, "--- !u!224 &1074998132");
         string hint1 = ReadYamlObject(scene, "--- !u!224 &7741742324158438542");
         string hint2 = ReadYamlObject(scene, "--- !u!224 &1272711093");
+        string fittedContentId = ReadReferencedFileId(hint1, "m_Father");
+        string fittedContent = ReadYamlObject(scene, "--- !u!224 &" + fittedContentId);
+        string safeAreaId = ReadReferencedFileId(fittedContent, "m_Father");
+        string safeArea = ReadYamlObject(scene, "--- !u!224 &" + safeAreaId);
 
-        StringAssert.Contains("- {fileID: 7741742324158438542}", tutorialRoot);
-        StringAssert.Contains("- {fileID: 1272711093}", tutorialRoot);
+        StringAssert.Contains("- {fileID: 7741742324158438542}", fittedContent);
+        StringAssert.Contains("- {fileID: 1272711093}", fittedContent);
+        Assert.AreEqual(fittedContentId, ReadReferencedFileId(hint2, "m_Father"));
+        StringAssert.Contains("m_Father: {fileID: 1074998132}", safeArea);
+        StringAssert.Contains("- {fileID: " + safeAreaId + "}", tutorialRoot);
         StringAssert.Contains("m_Father: {fileID: 755544324}", tutorialRoot);
-        StringAssert.Contains("m_Father: {fileID: 1074998132}", hint1);
-        StringAssert.Contains("m_Father: {fileID: 1074998132}", hint2);
     }
 
     [Test]
