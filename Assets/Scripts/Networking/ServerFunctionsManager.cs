@@ -741,7 +741,7 @@ public class ServerFunctionsManager : MonoBehaviour
         callback ??= NoOpCallback;
 
         var parameters = new { playerId = playerId, contextId = contextId };
-        CallFunctionWithRetry("createLibraryDeck", parameters, callback);
+        CallFunction("createLibraryDeck", parameters, callback);
     }
 
     public void SetActiveLibraryDeck(
@@ -759,7 +759,7 @@ public class ServerFunctionsManager : MonoBehaviour
             contextId = contextId,
             deckId = deckId,
         };
-        CallFunctionWithRetry("setActiveLibraryDeck", parameters, callback);
+        CallFunction("setActiveLibraryDeck", parameters, callback);
     }
 
     public void SwapLibraryDeckCard(
@@ -783,7 +783,7 @@ public class ServerFunctionsManager : MonoBehaviour
             newCardId = newCardId,
             tutorialRequestId = tutorialRequestId,
         };
-        CallFunctionWithRetry("swapLibraryDeckCard", parameters, callback);
+        CallFunction("swapLibraryDeckCard", parameters, callback);
     }
 
     private void ShowNetworkError(string errorMessage = "Network error")
@@ -1039,7 +1039,7 @@ public class ServerFunctionsManager : MonoBehaviour
             requestId,
         };
 
-        CallFunctionWithRetry("purchaseCardPack", parameters, callback);
+        CallFunction("purchaseCardPack", parameters, callback);
     }
 
     public void RecyclePlayerCard(
@@ -1062,7 +1062,7 @@ public class ServerFunctionsManager : MonoBehaviour
             requestId,
         };
 
-        CallFunctionWithRetry("recyclePlayerCard", parameters, callback);
+        CallFunction("recyclePlayerCard", parameters, callback);
     }
 
     public void GetTutorialState(string playerId, Action<ExecuteFunctionResult> callback)

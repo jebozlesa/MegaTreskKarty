@@ -65,6 +65,7 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
 
     public async void AcknowledgeCurrentInstruction()
     {
+        if (flow.Phase == MarketplaceTutorialPhase.FirstHint && !OnlineActionGate.TryProceed(this)) return;
         string stepId = flow.AcknowledgeInstruction();
         Render();
 
@@ -75,7 +76,7 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
         }
 
         Debug.LogWarning($"[MarketplaceTutorial] Saving instruction: step={stepId}");
-        TutorialStateResponse result = await SaveStepAsync(stepId);
+        TutorialStateResponse result = await OnlineActionGate.AwaitResponseAsync(SaveStepAsync(stepId));
         if (this == null)
         {
             return;
@@ -88,6 +89,7 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
             );
             RestoreFlow(currentState);
             Render();
+            OnlineActionGate.ShowUnavailable(this);
             return;
         }
 

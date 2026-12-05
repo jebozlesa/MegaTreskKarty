@@ -94,9 +94,6 @@ public class LeaderboardController : MonoBehaviour
         }
 
         int requestVersion = ++loadVersion;
-        SelectedMode = normalizedMode;
-        ApplyBackground(normalizedMode);
-
         if (modeCache.TryGetValue(normalizedMode, out LeaderboardStateResponse cachedState))
         {
             ApplyViewState(isLoading: false, hasError: false);
@@ -105,8 +102,15 @@ public class LeaderboardController : MonoBehaviour
             return true;
         }
 
+        bool hasPreviousTable = modeCache.ContainsKey(SelectedMode);
+        Action acknowledge = hasPreviousTable ? null : OnlineActionGate.ReturnToMain;
+        if (!OnlineActionGate.TryProceed(this, acknowledge))
+        {
+            ApplyViewState(isLoading: false, hasError: !hasPreviousTable);
+            return false;
+        }
+        if (!hasPreviousTable) ApplyBackground(normalizedMode);
         ApplyViewState(isLoading: true, hasError: false);
-        ClearRows(rowsParent);
 
         if (!ValidateReferences())
         {
@@ -123,11 +127,12 @@ public class LeaderboardController : MonoBehaviour
         }
 
         Debug.LogWarning($"[LeaderboardController] Loading: player={playerId}, mode={normalizedMode}");
-        LeaderboardStateResponse state = await leaderboardService.GetLeaderboardStateAsync(
+        LeaderboardStateResponse state = await OnlineActionGate.AwaitResponseAsync(leaderboardService.GetLeaderboardStateAsync(
             playerId,
             normalizedMode
-        );
-        if (this == null || requestVersion != loadVersion)
+        ));
+        if (this == null || requestVersion != loadVersion || ResolvePlayerId() != playerId
+            || gameObject.scene != SceneManager.GetActiveScene())
         {
             Debug.LogWarning(
                 $"[LeaderboardController] Stale response ignored: mode={normalizedMode}, request={requestVersion}, current={loadVersion}"
@@ -139,15 +144,14 @@ public class LeaderboardController : MonoBehaviour
             Debug.LogError(
                 $"[LeaderboardController] Load failed: mode={normalizedMode}, stage={state?.stage}, error={state?.error}"
             );
-            ApplyViewState(isLoading: false, hasError: true);
-            if (normalizedMode == RoyalRumbleMode || normalizedMode == BushidoMode
-                || state?.stage == "rr_record_recovery")
+            ApplyViewState(isLoading: false, hasError: !hasPreviousTable);
+            if (state?.stage == "rr_record_recovery" && serviceUnavailableDialog != null)
             {
-                modeCache.Remove(normalizedMode);
-                serviceUnavailableDialog?.ShowAuthored(
+                serviceUnavailableDialog.ShowAuthored(
                     () => { _ = LoadModeAsync(normalizedMode); },
                     () => SceneManager.LoadScene("Main"));
             }
+            else OnlineActionGate.ShowUnavailable(this, acknowledge);
             return false;
         }
 

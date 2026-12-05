@@ -161,6 +161,7 @@ public sealed class LibraryTutorialController : MonoBehaviour
             || flow.StepId != TutorialConstants.SwapDeckCard
             || outgoingDeckCard == null
             || incomingCard != selectedCard
+            || !OnlineActionGate.TryProceed(this)
             || !flow.TryAction("swap"))
         {
             return false;
@@ -174,7 +175,7 @@ public sealed class LibraryTutorialController : MonoBehaviour
     {
         if (!IsActive || flow.StepId != TutorialConstants.SwapDeckCard) return false;
 
-        await RefreshAsync();
+        await RefreshAsync(OnlineActionGate.ReturnToMain);
         return flow.StepId != TutorialConstants.SwapDeckCard;
     }
 
@@ -186,14 +187,19 @@ public sealed class LibraryTutorialController : MonoBehaviour
     private async Task SaveCurrentStepAsync(string stepId)
     {
         if (saveInFlightStepId == stepId) return;
+        if (!OnlineActionGate.TryProceed(this))
+        {
+            RestoreAfterFailedRequest();
+            return;
+        }
         saveInFlightStepId = stepId;
 
         try
         {
-            TutorialStateResponse result = await tutorialService.CompleteCurrentPlayerStepAsync(
+            TutorialStateResponse result = await OnlineActionGate.AwaitResponseAsync(tutorialService.CompleteCurrentPlayerStepAsync(
                 TutorialConstants.LibraryIntro,
                 stepId
-            );
+            ));
             if (this == null) return;
             if (result == null || !result.success)
             {
@@ -220,17 +226,31 @@ public sealed class LibraryTutorialController : MonoBehaviour
         }
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(Action acknowledge = null)
     {
-        TutorialStateResponse state = await tutorialService.RefreshCurrentPlayerStateAsync();
+        if (!OnlineActionGate.TryProceed(this, acknowledge))
+        {
+            RestoreAfterFailedRequest();
+            return;
+        }
+        TutorialStateResponse state = await OnlineActionGate.AwaitResponseAsync(tutorialService.RefreshCurrentPlayerStateAsync());
+        if (this == null) return;
         if (state == null || !state.success)
         {
             Debug.LogError($"[LibraryTutorial] Progress refresh failed: stage={state?.stage}, error={state?.error}");
-            flow.Restore(persistedSteps);
-            Render();
+            RestoreAfterFailedRequest();
+            OnlineActionGate.ShowUnavailable(this, acknowledge);
             return;
         }
         ApplyServerState(state);
+    }
+
+    private void RestoreAfterFailedRequest()
+    {
+        transitionGate.Reset();
+        flow.Restore(persistedSteps);
+        PrepareCurrentStepView();
+        Render();
     }
 
     private void ApplyServerState(TutorialStateResponse state)

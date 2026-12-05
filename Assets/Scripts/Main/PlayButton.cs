@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -14,6 +15,7 @@ public class PlayButton : MonoBehaviour
 
     private static PlayButton entryOwner;
     private int entryVersion;
+    private bool entryLoadingVisible;
 
     public async void LoadSceneWithDeckCheck(string sceneName)
     {
@@ -24,6 +26,7 @@ public class PlayButton : MonoBehaviour
             Debug.LogError("[ModeEntry] Guarded entry references are incomplete.");
             return;
         }
+        if (!OnlineActionGate.TryProceed(this)) return;
         if (ShouldReconcileOwnedRoom())
         {
             SceneManager.LoadScene(sceneName);
@@ -39,11 +42,18 @@ public class PlayButton : MonoBehaviour
         int version = ++entryVersion;
         string contextId = deckContextId;
         Debug.LogWarning($"[ModeEntry] Check requested: player={playerId}, context={contextId}, destination={sceneName}");
-        SceneLoadingOverlay.SetMessage("LOADING...");
-        SceneLoadingOverlay.Show();
         try
         {
-            ModeEntryStateResponse response = await libraryDeckService.GetModeEntryStateAsync(playerId, contextId);
+            Task<ModeEntryStateResponse> check = OnlineActionGate.AwaitResponseAsync(
+                libraryDeckService.GetModeEntryStateAsync(playerId, contextId));
+            if (!check.IsCompleted && await Task.WhenAny(check, Task.Delay(500)) != check
+                && OwnsEntryCheck(version) && PlayFabManagerLogin.Instance?.LoggedInPlayerId == playerId)
+            {
+                SceneLoadingOverlay.SetMessage("LOADING...");
+                SceneLoadingOverlay.Show();
+                entryLoadingVisible = true;
+            }
+            ModeEntryStateResponse response = await check;
             if (!OwnsEntryCheck(version)) return;
             EndEntryCheck();
             if (PlayFabManagerLogin.Instance?.LoggedInPlayerId != playerId) return;
@@ -54,8 +64,7 @@ public class PlayButton : MonoBehaviour
             if (!OwnsEntryCheck(version)) return;
             EndEntryCheck();
             Debug.LogError($"[ModeEntry] Check failed: context={contextId}, error={error.Message}");
-            if (PlayFabManagerLogin.Instance?.LoggedInPlayerId == playerId)
-                entryCheckUnavailableDialog.ShowAuthored(() => { });
+            if (PlayFabManagerLogin.Instance?.LoggedInPlayerId == playerId) ShowCheckUnavailable();
         }
         finally
         {
@@ -71,7 +80,7 @@ public class PlayButton : MonoBehaviour
             || (response.canEnter == false && response.reason != "missing_active_deck"))
         {
             Debug.LogWarning($"[ModeEntry] Check unavailable: player={playerId}, context={contextId}, error={response?.error}, stage={response?.stage}");
-            entryCheckUnavailableDialog.ShowAuthored(() => { });
+            ShowCheckUnavailable();
             return false;
         }
         Debug.LogWarning($"[ModeEntry] Check confirmed: player={playerId}, context={contextId}, canEnter={response.canEnter}");
@@ -81,6 +90,11 @@ public class PlayButton : MonoBehaviour
     }
 
     private bool ShouldReconcileOwnedRoom() => deckContextId == "mp" && !string.IsNullOrEmpty(PlayerPrefs.GetString("RoomCode", ""));
+
+    private void ShowCheckUnavailable()
+    {
+        if (!OnlineActionGate.ShowUnavailable(this)) entryCheckUnavailableDialog.ShowAuthored(() => { });
+    }
 
     private bool TryBeginEntryCheck()
     {
@@ -94,19 +108,15 @@ public class PlayButton : MonoBehaviour
     private void EndEntryCheck()
     {
         if (entryOwner != this) return;
-        SceneLoadingOverlay.Hide();
+        if (entryLoadingVisible && gameObject.scene == SceneManager.GetActiveScene()) SceneLoadingOverlay.Hide();
+        entryLoadingVisible = false;
         entryOwner = null;
     }
 
     private void OnDisable()
     {
         entryVersion++;
-        if (entryOwner == this)
-        {
-            // Never hide an overlay belonging to the scene that replaced this one.
-            if (gameObject.scene == SceneManager.GetActiveScene()) SceneLoadingOverlay.Hide();
-            entryOwner = null;
-        }
+        EndEntryCheck();
     }
 
     public void OnButtonClick(int missionID)
@@ -119,8 +129,14 @@ public class PlayButton : MonoBehaviour
         SceneManager.LoadScene(sceneName);
     }
 
+    public void LoadOnlineScene(string sceneName)
+    {
+        if (entryOwner == null && OnlineActionGate.TryProceed(this)) LoadScene(sceneName);
+    }
+
     public void LoadSceneGame(int missionID = 0)
     {
+        if (entryOwner != null || !OnlineActionGate.TryProceed(this)) return;
         GameParameters.MissionID = missionID;
         GameParameters.CampaignLevel = ResolveCampaignLevel(
             missionID,

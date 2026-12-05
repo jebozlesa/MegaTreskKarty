@@ -200,6 +200,72 @@ public class TutorialOnboardingRegressionTests
     }
 
     [Test]
+    public void MarketplaceConfirmOfflineKeepsTheSelectionAndDoesNotBeginPurchase()
+    {
+        var root = new GameObject("Marketplace test");
+        var confirmation = new GameObject("Purchase confirmation");
+        confirmation.transform.SetParent(root.transform);
+        var popup = new GameObject("Connectivity notice");
+        popup.transform.SetParent(root.transform);
+        try
+        {
+            Component dialog = popup.AddComponent(RuntimeType("ConfirmDialogController"));
+            popup.SetActive(false);
+            Component gate = root.AddComponent(RuntimeType("OnlineActionGate"));
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            gate.GetType().GetField("dialog", privateInstance).SetValue(gate, dialog);
+            bool offline = false;
+            gate.GetType().GetField("isOffline", privateInstance).SetValue(gate, (Func<bool>)(() => offline));
+            Type marketplace = RuntimeType("MarketplaceManager");
+            Component manager = root.AddComponent(marketplace);
+            marketplace.GetField("purchaseConfirmationPanel").SetValue(manager, confirmation);
+            confirmation.SetActive(false);
+            marketplace.GetMethod("StartGenerateCardPack").Invoke(manager, new object[] { 0 });
+            Assert.IsTrue(confirmation.activeSelf);
+
+            offline = true;
+            marketplace.GetMethod("ConfirmPendingPackPurchase").Invoke(manager, null);
+            Assert.IsTrue(popup.activeSelf);
+            Assert.IsTrue(confirmation.activeSelf);
+            Assert.AreEqual(0, marketplace.GetField("pendingPackIndex", privateInstance).GetValue(manager));
+            Assert.IsFalse((bool)marketplace.GetField("isPurchasingPack", privateInstance).GetValue(manager));
+            dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
+            Assert.IsTrue(confirmation.activeSelf);
+            Assert.IsFalse(popup.activeSelf);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void MarketplacePurchaseIdIsReusedOnlyForTheOriginalPackAndAccount()
+    {
+        Type marketplace = RuntimeType("MarketplaceManager");
+        const BindingFlags privateStatic = BindingFlags.Static | BindingFlags.NonPublic;
+        MethodInfo begin = marketplace.GetMethod("GetOrBeginPurchase", privateStatic);
+        MethodInfo clear = marketplace.GetMethod("ClearPendingPurchase", privateStatic);
+        string player = Guid.NewGuid().ToString();
+        string other = Guid.NewGuid().ToString();
+        try
+        {
+            var first = (string)begin.Invoke(null, new object[] { player, 0 });
+            Assert.IsNotEmpty(first);
+            Assert.AreEqual(first, begin.Invoke(null, new object[] { player, 0 }));
+            Assert.IsNull(begin.Invoke(null, new object[] { player, 1 }));
+            Assert.AreNotEqual(first, begin.Invoke(null, new object[] { other, 0 }));
+            clear.Invoke(null, new object[] { player });
+            Assert.AreNotEqual(first, begin.Invoke(null, new object[] { player, 0 }));
+        }
+        finally
+        {
+            clear.Invoke(null, new object[] { player });
+            clear.Invoke(null, new object[] { other });
+        }
+    }
+
+    [Test]
     public void MarketplaceTutorial_UsesApprovedDelayBetweenHints()
     {
         Type controllerType = RuntimeType("MarketplaceTutorialController");

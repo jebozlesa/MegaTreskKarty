@@ -64,7 +64,7 @@ public class LeaderboardRuntimeTests
     }
 
     [Test]
-    public async Task FailedBushidoReadShowsDialogAndRetryLoadsBushidoAgain()
+    public async Task FailedBushidoReadKeepsTheRenderedTableAndTheUsualSwipe()
     {
         Component controller = CreateController(out _);
         ((Behaviour)controller).enabled = false;
@@ -80,11 +80,13 @@ public class LeaderboardRuntimeTests
             backgrounds.Add(binding);
         }
 
-        GameObject popup = CreateUi("Retry dialog");
+        GameObject popup = CreateUi("Connectivity dialog");
         Component dialog = popup.AddComponent(Runtime("ConfirmDialogController"));
         popup.SetActive(false);
-        controller.GetType().GetField("serviceUnavailableDialog", BindingFlags.Instance | BindingFlags.NonPublic)
-            .SetValue(controller, dialog);
+        Component gate = Create("Online actions").AddComponent(Runtime("OnlineActionGate"));
+        SetPrivate(gate, "dialog", dialog);
+        SetPrivate(gate, "isOffline", (Func<bool>)(() => false));
+        ApplyLoadedState(controller, CreateState("mp", new[] { "rr", "mp", BushidoMode }, "me", new object[0]));
 
         const string loginKey = "LoggedInPlayerId";
         bool hadPlayer = PlayerPrefs.HasKey(loginKey);
@@ -98,10 +100,15 @@ public class LeaderboardRuntimeTests
             Assert.IsFalse(await read);
             Assert.IsTrue(popup.activeSelf);
 
-            ExpectBushidoReadFailure();
             dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
-            Assert.IsTrue(popup.activeSelf, "Retry should reopen the dialog if the same read fails again.");
-            Assert.AreEqual(BushidoMode, controller.GetType().GetProperty("SelectedMode").GetValue(controller));
+            Assert.IsFalse(popup.activeSelf);
+            Assert.AreEqual("mp", controller.GetType().GetProperty("SelectedMode").GetValue(controller));
+            Assert.AreEqual(BushidoMode, ResolveRelativeMode(controller, 1));
+            SetPrivate(gate, "isOffline", (Func<bool>)(() => true));
+            var cachedRead = (Task<bool>)controller.GetType().GetMethod("LoadModeAsync")
+                .Invoke(controller, new object[] { "mp" });
+            Assert.IsTrue(await cachedRead);
+            Assert.IsFalse(popup.activeSelf);
         }
         finally
         {
@@ -117,6 +124,11 @@ public class LeaderboardRuntimeTests
             "[LeaderboardService] GetLeaderboardStateAsync(campaign:bushido): serverFunctionsManager is not assigned");
         LogAssert.Expect(LogType.Error,
             "[LeaderboardController] Load failed: mode=campaign:bushido, stage=, error=");
+    }
+
+    private static void SetPrivate(Component component, string name, object value)
+    {
+        component.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(component, value);
     }
 
     [Test]

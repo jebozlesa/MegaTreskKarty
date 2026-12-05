@@ -12,6 +12,8 @@ public class MarketplaceManager : MonoBehaviour
 {
     private const string MainCurrencyCode = "SK";
     private const int DefaultPackPrice = 5;
+    private const string PendingPurchasePrefix = "PendingPackPurchase:";
+    private const string PendingPurchaseMessage = "A PURCHASE IS PENDING. SELECT THE SAME PACK AGAIN TO CHECK IT.";
 
     [Serializable]
     public class ClientPackPrice
@@ -52,7 +54,6 @@ public class MarketplaceManager : MonoBehaviour
     private bool hasCurrencyBalance;
     private TutorialStateResponse tutorialState;
     private bool firstPackTutorialActive;
-    private bool keepLoadingOverlayVisible;
 
     private void Awake()
     {
@@ -64,6 +65,7 @@ public class MarketplaceManager : MonoBehaviour
         SetPurchaseConfirmationVisible(false);
         SetMarketplaceContentVisible(showIntro: false, showShop: false);
         SetBackBlocked(true);
+        if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) yield break;
         SceneLoadingOverlay.SetMessage("LOADING...");
         SceneLoadingOverlay.Show();
 
@@ -127,12 +129,21 @@ public class MarketplaceManager : MonoBehaviour
             return;
         }
 
+        if (!OnlineActionGate.TryProceed(this)) return;
+        string playerId = PlayFabSettings.staticPlayer?.PlayFabId;
+        bool isPendingPurchase = TryGetPendingPurchase(playerId, out int savedPack, out _);
+        if (isPendingPurchase && savedPack != packIndex)
+        {
+            OnlineActionGate.ShowUnavailable(this, message: PendingPurchaseMessage);
+            return;
+        }
+
         if (insolvencyPanel != null)
         {
             insolvencyPanel.SetActive(false);
         }
 
-        if (!HasEnoughClientCurrencyForPack(packIndex))
+        if (!isPendingPurchase && !HasEnoughClientCurrencyForPack(packIndex))
         {
             int packPrice = GetClientPackPrice(packIndex);
             Debug.LogWarning(
@@ -177,6 +188,8 @@ public class MarketplaceManager : MonoBehaviour
             return;
         }
 
+        if (!OnlineActionGate.TryProceed(this)) return;
+
         int packIndex = pendingPackIndex;
         bool openLibraryAfterPurchase = ShouldOpenLibraryAfterPurchase();
         pendingPackIndex = -1;
@@ -200,16 +213,12 @@ public class MarketplaceManager : MonoBehaviour
     private IEnumerator HandleCardPackPurchase(int packIndex, bool openLibraryAfterPurchase)
     {
         isPurchasingPack = true;
-        keepLoadingOverlayVisible = false;
         SceneLoadingOverlay.SetMessage("BUYING...");
         SceneLoadingOverlay.Show();
 
         yield return StartCoroutine(PurchaseCardPackFromServer(packIndex, openLibraryAfterPurchase));
 
-        if (!keepLoadingOverlayVisible)
-        {
-            SceneLoadingOverlay.Hide();
-        }
+        SceneLoadingOverlay.Hide();
         isPurchasingPack = false;
     }
 
@@ -234,7 +243,12 @@ public class MarketplaceManager : MonoBehaviour
             yield break;
         }
 
-        string requestId = Guid.NewGuid().ToString();
+        string requestId = GetOrBeginPurchase(playerId, packIndex);
+        if (requestId == null)
+        {
+            OnlineActionGate.ShowUnavailable(this, message: PendingPurchaseMessage);
+            yield break;
+        }
         bool isComplete = false;
         OpenCardPackResponse response = null;
         string errorMessage = null;
@@ -249,6 +263,7 @@ public class MarketplaceManager : MonoBehaviour
             requestId,
             result =>
             {
+                if (isComplete) return;
                 if (result == null || result.FunctionResult == null)
                 {
                     errorMessage = "Server returned no result";
@@ -272,11 +287,15 @@ public class MarketplaceManager : MonoBehaviour
             }
         );
 
-        yield return new WaitUntil(() => isComplete);
+        float deadline = Time.realtimeSinceStartup + OnlineActionGate.ResponseWaitSeconds;
+        yield return new WaitUntil(() => isComplete || Time.realtimeSinceStartup >= deadline);
+        isComplete = true;
+        if (PlayFabSettings.staticPlayer?.PlayFabId != playerId) yield break;
 
-        if (response == null)
+        if (response == null || response.playerId != playerId || response.packIndex != packIndex || response.requestId != requestId)
         {
-            Debug.LogError($"[MarketplaceManager] Pack purchase failed: {errorMessage}");
+            Debug.LogWarning($"[MarketplaceManager] Pack purchase unconfirmed: {errorMessage ?? "incomplete response"}");
+            OnlineActionGate.ShowUnavailable(this);
             yield break;
         }
 
@@ -290,20 +309,35 @@ public class MarketplaceManager : MonoBehaviour
 
         if (!response.success)
         {
-            if (response.error == "insufficient_currency" && insolvencyPanel != null)
+            if (response.error == "insufficient_currency")
             {
-                insolvencyPanel.SetActive(true);
+                ClearPendingPurchase(playerId);
+                if (insolvencyPanel != null) insolvencyPanel.SetActive(true);
             }
+            else if (response.stage == "validate_request" || response.stage == "validate_pack")
+            {
+                ClearPendingPurchase(playerId);
+                OnlineActionGate.ShowUnavailable(this);
+            }
+            else OnlineActionGate.ShowUnavailable(this);
 
+            yield break;
+        }
+
+        if (response.requiresManualReview)
+        {
+            OnlineActionGate.ShowUnavailable(this, message: "THIS PURCHASE COULDN'T BE CONFIRMED. TRY THE SAME PACK AGAIN LATER.");
             yield break;
         }
 
         if (response.cards == null || response.cards.Count == 0)
         {
             Debug.LogError("[MarketplaceManager] Pack purchase returned no cards.");
+            OnlineActionGate.ShowUnavailable(this);
             yield break;
         }
 
+        if (!openLibraryAfterPurchase) ClearPendingPurchase(playerId);
         SceneLoadingOverlay.Hide();
         yield return StartCoroutine(AnimateCards(response.cards));
         yield return StartCoroutine(GetPlayerCurrencyBalance());
@@ -315,27 +349,27 @@ public class MarketplaceManager : MonoBehaviour
 
         if (openLibraryAfterPurchase)
         {
+            if (!OnlineActionGate.TryProceed(this)) yield break;
             SceneLoadingOverlay.SetMessage("VERIFYING...");
             SceneLoadingOverlay.Show();
 
             System.Threading.Tasks.Task<TutorialStateResponse> stateTask =
-                tutorialService.RefreshCurrentPlayerStateAsync();
+                OnlineActionGate.AwaitResponseAsync(tutorialService.RefreshCurrentPlayerStateAsync());
             yield return new WaitUntil(() => stateTask.IsCompleted);
 
-            tutorialState = stateTask.Result;
+            tutorialState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? stateTask.Result : null;
             bool tutorialPurchaseVerified = tutorialState != null
                 && tutorialState.success
                 && tutorialState.gates?.safeCardDeckState == true
                 && tutorialState.gates.needsFirstPack == false;
             if (!tutorialPurchaseVerified)
             {
-                keepLoadingOverlayVisible = true;
-                FailClosed(
-                    $"First pack verification failed: stage={tutorialState?.stage}, error={tutorialState?.error}"
-                );
+                Debug.LogWarning($"[MarketplaceManager] First pack verification failed: stage={tutorialState?.stage}, error={tutorialState?.error}");
+                OnlineActionGate.ShowUnavailable(this);
                 yield break;
             }
 
+            ClearPendingPurchase(playerId);
             firstPackTutorialActive = false;
             marketplaceTutorialController.Begin(tutorialState);
             SetBackBlocked(false);
@@ -400,13 +434,20 @@ public class MarketplaceManager : MonoBehaviour
 
     private IEnumerator GetPlayerCurrencyBalance()
     {
+        if (!OnlineActionGate.TryProceed(this))
+        {
+            hasCurrencyBalance = false;
+            yield break;
+        }
         var request = new GetUserInventoryRequest();
         bool isCompleted = false;
+        bool failed = false;
 
         PlayFabClientAPI.GetUserInventory(
             request,
             result =>
             {
+                if (isCompleted) return;
                 if (result.VirtualCurrency != null && result.VirtualCurrency.ContainsKey(MainCurrencyCode))
                 {
                     currentCurrencyBalance = result.VirtualCurrency[MainCurrencyCode];
@@ -432,12 +473,49 @@ public class MarketplaceManager : MonoBehaviour
             },
             error =>
             {
-                Debug.LogError("Chyba pri ziskavani zostatku meny: " + error.GenerateErrorReport());
+                if (isCompleted) return;
+                Debug.LogWarning("[MarketplaceManager] Currency balance unavailable: " + error.GenerateErrorReport());
+                failed = true;
                 isCompleted = true;
             }
         );
 
-        yield return new WaitUntil(() => isCompleted);
+        float deadline = Time.realtimeSinceStartup + OnlineActionGate.ResponseWaitSeconds;
+        yield return new WaitUntil(() => isCompleted || Time.realtimeSinceStartup >= deadline);
+        if (!isCompleted || failed)
+        {
+            isCompleted = true;
+            hasCurrencyBalance = false;
+            OnlineActionGate.ShowUnavailable(this);
+        }
+    }
+
+    private static bool TryGetPendingPurchase(string playerId, out int packIndex, out string requestId)
+    {
+        packIndex = -1;
+        requestId = null;
+        if (string.IsNullOrEmpty(playerId)) return false;
+        string saved = PlayerPrefs.GetString(PendingPurchasePrefix + playerId);
+        int separator = saved.IndexOf(':');
+        if (separator <= 0 || !int.TryParse(saved.Substring(0, separator), out packIndex)) return false;
+        requestId = saved.Substring(separator + 1);
+        return !string.IsNullOrEmpty(requestId);
+    }
+
+    private static string GetOrBeginPurchase(string playerId, int packIndex)
+    {
+        if (TryGetPendingPurchase(playerId, out int savedPack, out string savedId))
+            return savedPack == packIndex ? savedId : null;
+        string requestId = Guid.NewGuid().ToString();
+        PlayerPrefs.SetString(PendingPurchasePrefix + playerId, $"{packIndex}:{requestId}");
+        PlayerPrefs.Save();
+        return requestId;
+    }
+
+    private static void ClearPendingPurchase(string playerId)
+    {
+        PlayerPrefs.DeleteKey(PendingPurchasePrefix + playerId);
+        PlayerPrefs.Save();
     }
 
     private void SetPurchaseConfirmationVisible(bool visible)
@@ -480,13 +558,13 @@ public class MarketplaceManager : MonoBehaviour
     private IEnumerator LoadMarketplaceTutorialState()
     {
         System.Threading.Tasks.Task<TutorialStateResponse> stateTask =
-            tutorialService.GetCurrentPlayerStateAsync();
+            OnlineActionGate.AwaitResponseAsync(tutorialService.GetCurrentPlayerStateAsync());
         if (!stateTask.IsCompleted)
         {
             yield return new WaitUntil(() => stateTask.IsCompleted);
         }
 
-        tutorialState = stateTask.Result;
+        tutorialState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? stateTask.Result : null;
         if (tutorialState == null || !tutorialState.success)
         {
             FailClosed(
@@ -517,8 +595,12 @@ public class MarketplaceManager : MonoBehaviour
         SetMarketplaceContentVisible(showIntro: false, showShop: false);
         SetBackBlocked(true);
         marketplaceTutorialController?.Hide();
-        SceneLoadingOverlay.SetMessage("CONNECTION ERROR");
-        SceneLoadingOverlay.Show();
+        if (OnlineActionGate.ShowUnavailable(this, OnlineActionGate.ReturnToMain)) SceneLoadingOverlay.Hide();
+        else
+        {
+            SceneLoadingOverlay.SetMessage("CONNECTION ERROR");
+            SceneLoadingOverlay.Show();
+        }
         Debug.LogError($"[MarketplaceManager] {reason}");
     }
 

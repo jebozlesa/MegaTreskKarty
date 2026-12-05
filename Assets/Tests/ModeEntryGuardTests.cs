@@ -91,6 +91,64 @@ public class ModeEntryGuardTests
         Assert.IsFalse((bool)Invoke("ShouldReconcileOwnedRoom"));
     }
 
+    [TestCase("Cards")]
+    [TestCase("Marketplace")]
+    [TestCase("Leaderboard")]
+    [TestCase("MultiplayerLobby")]
+    [TestCase("Campaign")]
+    public void OfflineNavigationStaysOnTheCurrentScreenAndShowsOneNotice(string destination)
+    {
+        Component notice = InstallOfflineNotice();
+        Set(entry, "libraryDeckService", root.AddComponent(Runtime("LibraryDeckService")));
+        PlayerPrefs.SetString("RoomCode", "OLD");
+        if (destination == "Campaign") Set(entry, "deckContextId", "campaign:bushido");
+        string method = destination == "MultiplayerLobby" || destination == "Campaign"
+            ? "LoadSceneWithDeckCheck" : "LoadOnlineScene";
+        entry.GetType().GetMethod(method).Invoke(entry, new object[] { destination });
+        Assert.IsTrue(notice.gameObject.activeSelf);
+        Assert.IsFalse(missing.gameObject.activeSelf);
+        Assert.IsFalse(unavailable.gameObject.activeSelf);
+        notice.GetType().GetMethod("Confirm").Invoke(notice, null);
+        Assert.IsFalse(notice.gameObject.activeSelf);
+        Assert.AreEqual("OLD", PlayerPrefs.GetString("RoomCode"));
+    }
+
+    [TestCase(0)]
+    [TestCase(7)]
+    public void OfflineMissionOrRumbleTapDoesNotChangePendingGameParameters(int mission)
+    {
+        Component notice = InstallOfflineNotice();
+        Type parameters = Runtime("GameParameters");
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
+        PropertyInfo missionField = parameters.GetProperty("MissionID", flags);
+        PropertyInfo levelField = parameters.GetProperty("CampaignLevel", flags);
+        object oldMission = missionField.GetValue(null);
+        object oldLevel = levelField.GetValue(null);
+        try
+        {
+            missionField.SetValue(null, 3);
+            levelField.SetValue(null, 13);
+            entry.GetType().GetMethod("LoadSceneGame").Invoke(entry, new object[] { mission });
+            Assert.AreEqual(3, missionField.GetValue(null));
+            Assert.AreEqual(13, levelField.GetValue(null));
+            Assert.IsTrue(notice.gameObject.activeSelf);
+        }
+        finally
+        {
+            missionField.SetValue(null, oldMission);
+            levelField.SetValue(null, oldLevel);
+        }
+    }
+
+    private Component InstallOfflineNotice()
+    {
+        Component notice = Dialog("ConnectivityNotice");
+        Component gate = root.AddComponent(Runtime("OnlineActionGate"));
+        Set(gate, "dialog", notice);
+        Set(gate, "isOffline", (Func<bool>)(() => true));
+        return notice;
+    }
+
     [Test]
     public void OnlyOneMenuEntryCheckCanOwnLoadingAcrossDifferentButtons()
     {

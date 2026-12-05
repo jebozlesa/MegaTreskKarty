@@ -11,7 +11,6 @@ public class MissionManager : MonoBehaviour
     public GameObject campaignContentRoot;
     public string campaignId = "bushido";
     public CampaignOnlineService campaignService;
-    public ConfirmDialogController progressUnavailableDialog;
 
     private bool warnedMissingCampaignContentRoot;
 
@@ -24,6 +23,7 @@ public class MissionManager : MonoBehaviour
 
     private async Task LoadProgressAsync()
     {
+        if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) return;
         SceneLoadingOverlay.SetMessage("LOADING...");
         SceneLoadingOverlay.Show();
         ApplyLevelAccess(0, 1);
@@ -46,7 +46,9 @@ public class MissionManager : MonoBehaviour
                 return;
             }
 
-            CampaignOnlineProgressEnvelopeDto envelope = await campaignService.GetProgressAsync(playerId, campaignId);
+            CampaignOnlineProgressEnvelopeDto envelope = await OnlineActionGate.AwaitResponseAsync(
+                campaignService.GetProgressAsync(playerId, campaignId));
+            if (!OwnsScreen() || PlayFabManagerLogin.Instance?.LoggedInPlayerId != playerId) return;
             if (envelope == null || !envelope.success || envelope.progress == null)
             {
                 Debug.LogWarning(
@@ -63,28 +65,26 @@ public class MissionManager : MonoBehaviour
         }
         catch (Exception error)
         {
+            if (!OwnsScreen()) return;
             Debug.LogError($"[MissionManager] Campaign progress request failed: {error}");
             ShowProgressUnavailable();
         }
         finally
         {
-            SceneLoadingOverlay.Hide();
-            SetCampaignContentVisible(true);
+            if (OwnsScreen())
+            {
+                SceneLoadingOverlay.Hide();
+                SetCampaignContentVisible(true);
+            }
         }
     }
 
     private void ShowProgressUnavailable()
     {
-        if (progressUnavailableDialog == null)
-        {
-            Debug.LogError("[MissionManager] progressUnavailableDialog is not assigned.");
-            return;
-        }
-        progressUnavailableDialog.ShowAuthored(
-            () => { _ = LoadProgressAsync(); },
-            () => SceneManager.LoadScene("Main")
-        );
+        OnlineActionGate.ShowUnavailable(this, OnlineActionGate.ReturnToMain);
     }
+
+    private bool OwnsScreen() => this != null && isActiveAndEnabled && gameObject.scene == SceneManager.GetActiveScene();
 
     private void ApplyLevelAccess(int highestUnlockedCampaignLevel, int visibleCycleStart)
     {

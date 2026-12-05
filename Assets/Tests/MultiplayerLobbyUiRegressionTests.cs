@@ -215,6 +215,28 @@ public class MultiplayerLobbyUiRegressionTests
     }
 
     [Test]
+    public void OfflineCancelAcknowledgementRetainsExactRoomAndCancellationIntent()
+    {
+        Component lobby = CreateWaitingLobby();
+        var popup = new GameObject("Connectivity notice");
+        createdObjects.Add(popup);
+        var dialog = popup.AddComponent(Type.GetType("ConfirmDialogController, Assembly-CSharp", true));
+        popup.SetActive(false);
+        var gate = lobby.gameObject.AddComponent(Type.GetType("OnlineActionGate, Assembly-CSharp", true));
+        SetPrivateField(gate, "dialog", dialog);
+        SetPrivateField(gate, "isOffline", (Func<bool>)(() => true));
+
+        InvokePrivate(lobby, "OnJoinClicked");
+        Assert.IsTrue(popup.activeSelf);
+        Assert.IsTrue((bool)ReadPrivateField(lobby, "cancelRequested"));
+        Assert.AreEqual("Error", ReadPrivateField(lobby, "matchmakingState").ToString());
+        dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
+        InvokePrivate(lobby, "ApplyCancellationResponse", CancelledResponse("WAIT"), "WAIT", 2);
+        Assert.IsFalse(popup.activeSelf);
+        Assert.AreEqual("WAIT", PlayerPrefs.GetString("RoomCode"));
+    }
+
+    [Test]
     public void WaitingHeartbeatRequiresExactRoomAndTerminalAckLeavesCanonicalPollInCharge()
     {
         Component lobby = CreateWaitingLobby();

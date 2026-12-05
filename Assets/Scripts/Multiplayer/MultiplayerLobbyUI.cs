@@ -93,7 +93,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
         int version = ++matchmakingRequestVersion;
         string expectedRoom = ownedRoomCode;
         retryReconciliation = true;
+        if (!OnlineActionGate.TryProceed(this)) { SetError("Room reconciliation unavailable"); return; }
         SetBusy(MatchmakingState.Reconciling, "CONNECTING...", false);
+        StartCoroutine(WatchRequest(version, expectedRoom));
         Debug.LogWarning($"[Lobby] Reconciling room={expectedRoom}, request={version}");
         serverFunctionsManager.GetMatchState(expectedRoom, playerId, result =>
         {
@@ -110,11 +112,13 @@ public class MultiplayerLobbyUI : MonoBehaviour
 
     private void StartMatchmaking()
     {
+        if (!OnlineActionGate.TryProceed(this)) return;
         // Keep cancellation intent when retrying a CONNECT whose response was lost.
         int version = ++matchmakingRequestVersion;
         retryReconciliation = false;
         SetBusy(cancelRequested ? MatchmakingState.Cancelling : MatchmakingState.Connecting,
             "CONNECTING...", !cancelRequested);
+        StartCoroutine(WatchRequest(version, null));
         Debug.LogWarning($"[Lobby] CONNECT requested: player={playerId}, request={version}");
         serverFunctionsManager.JoinOrCreateRoom(playerId, PlayerPrefs.GetString("username", playerId), result =>
         {
@@ -146,8 +150,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
         string error = response["error"]?.Value<string>();
         if (error != "deck_unavailable" && error != "mode_entry_check_failed") return false;
         ResetMatchmakingUi();
-        ConfirmDialogController dialog = error == "deck_unavailable" ? mpDeckUnavailableDialog : entryCheckUnavailableDialog;
         Debug.LogWarning($"[Lobby] Admission rejected: player={playerId}, context=mp, error={error}");
+        if (error == "mode_entry_check_failed" && OnlineActionGate.ShowUnavailable(this)) return true;
+        ConfirmDialogController dialog = error == "deck_unavailable" ? mpDeckUnavailableDialog : entryCheckUnavailableDialog;
         if (dialog != null) dialog.ShowAuthored(() => { });
         else Debug.LogError("[Lobby] Mode-entry rejection popup is not assigned.");
         return true;
@@ -174,7 +179,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
         retryReconciliation = false;
         int version = ++matchmakingRequestVersion;
         string expectedRoom = ownedRoomCode;
+        if (!OnlineActionGate.TryProceed(this)) { SetError("CANCEL unavailable; room retained for retry"); return; }
         SetBusy(MatchmakingState.Cancelling, "CANCELLING...", false);
+        StartCoroutine(WatchRequest(version, expectedRoom));
         Debug.LogWarning($"[Lobby] CANCEL requested: room={expectedRoom}, request={version}");
         if (HasPendingStartupCancellation(expectedRoom))
             serverFunctionsManager.LeaveRoom(playerId, expectedRoom,
@@ -196,7 +203,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
             Debug.LogWarning($"[Lobby] CANCEL lost to a match: room={expectedRoom}");
             StartConfirmedBattle(version);
         }
-        else SetError("CANCEL not confirmed; room retained for retry");
+        else SetError("CANCEL not confirmed; room retained for retry", showConnectionNotice: false);
     }
 
     private static bool HasPendingStartupCancellation(string room)
@@ -474,7 +481,18 @@ public class MultiplayerLobbyUI : MonoBehaviour
         SetJoinButtonText("CONNECT");
     }
 
-    private void SetError(string reason)
+    private IEnumerator WatchRequest(int version, string expectedRoom)
+    {
+        yield return new WaitForSecondsRealtime(OnlineActionGate.ResponseWaitSeconds);
+        if (OwnsRequest(version, expectedRoom) && (matchmakingState == MatchmakingState.Connecting
+            || matchmakingState == MatchmakingState.Reconciling || matchmakingState == MatchmakingState.Cancelling))
+        {
+            matchmakingRequestVersion++;
+            SetError("Request timed out; room intent retained");
+        }
+    }
+
+    private void SetError(string reason, bool showConnectionNotice = true)
     {
         StopWaiting();
         waitingResumeRequired = false;
@@ -482,7 +500,8 @@ public class MultiplayerLobbyUI : MonoBehaviour
         matchmakingState = MatchmakingState.Error;
         if (joinButton != null) joinButton.interactable = true;
         SetJoinButtonText(retryReconciliation || string.IsNullOrEmpty(ownedRoomCode) ? "RETRY" : "RETRY CANCEL");
-        serverFunctionsManager?.ShowNetworkErrorIndicator(reason);
+        if (showConnectionNotice && !OnlineActionGate.ShowUnavailable(this))
+            serverFunctionsManager?.ShowNetworkErrorIndicator(reason);
         Debug.LogWarning($"[Lobby] {reason}; room={ownedRoomCode}");
     }
 

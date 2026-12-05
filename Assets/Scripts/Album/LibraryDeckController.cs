@@ -1,9 +1,11 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public class LibraryDeckController : MonoBehaviour
@@ -34,6 +36,9 @@ public class LibraryDeckController : MonoBehaviour
     private LibrarySortCriterion lastAppliedSortCriterion = LibrarySortCriterion.Level;
     private bool sortApplied;
     private bool sortAscending;
+    private bool mutationInFlight;
+    private bool needsDeckRefresh;
+    private Task<LibraryDeckMutationResponse> pendingMutation;
 
     private void Awake()
     {
@@ -66,13 +71,18 @@ public class LibraryDeckController : MonoBehaviour
             return false;
         }
 
+        Action acknowledge = CurrentState == null ? OnlineActionGate.ReturnToMain : null;
+        if (!OnlineActionGate.TryProceed(this, acknowledge)) return false;
+
         Debug.LogWarning($"[LibraryDeckController] Loading state: playerId={playerId}");
-        LibraryDeckStateResponse state = await libraryDeckService.GetLibraryDeckStateAsync(playerId);
+        LibraryDeckStateResponse state = await OnlineActionGate.AwaitResponseAsync(libraryDeckService.GetLibraryDeckStateAsync(playerId));
+        if (!OwnsScreen(resolvedPlayerId)) return false;
         if (state == null || !state.success)
         {
             Debug.LogError(
                 $"[LibraryDeckController] Failed to load state: stage={state?.stage}, error={state?.error}"
             );
+            OnlineActionGate.ShowUnavailable(this, acknowledge);
             return false;
         }
 
@@ -89,11 +99,10 @@ public class LibraryDeckController : MonoBehaviour
             return false;
         }
 
-        LibraryDeckMutationResponse response = await libraryDeckService.CreateDeckAsync(
+        return await MutateDeckAsync(() => libraryDeckService.CreateDeckAsync(
             playerId,
             CurrentContext.contextId
-        );
-        return ApplyMutationResponse(response, renderFullContext: false);
+        ));
     }
 
     public async void CreateDeckForCurrentContext()
@@ -109,12 +118,11 @@ public class LibraryDeckController : MonoBehaviour
             return false;
         }
 
-        LibraryDeckMutationResponse response = await libraryDeckService.SetActiveDeckAsync(
+        return await MutateDeckAsync(() => libraryDeckService.SetActiveDeckAsync(
             playerId,
             CurrentContext.contextId,
             deckId
-        );
-        return ApplyMutationResponse(response, renderFullContext: false);
+        ));
     }
 
     public async void SetActiveDeck(string deckId)
@@ -130,15 +138,65 @@ public class LibraryDeckController : MonoBehaviour
             return false;
         }
 
-        LibraryDeckMutationResponse response = await libraryDeckService.SwapDeckCardAsync(
+        return await MutateDeckAsync(() => libraryDeckService.SwapDeckCardAsync(
             playerId,
             CurrentContext.contextId,
             CurrentDeck.deckId,
             oldCardId,
             newCardId,
             tutorialRequestId
-        );
-        return ApplyMutationResponse(response, renderFullContext: false);
+        ));
+    }
+
+    private async Task<bool> MutateDeckAsync(Func<Task<LibraryDeckMutationResponse>> send)
+    {
+        if (mutationInFlight || !OnlineActionGate.TryProceed(this)) return false;
+        string requestPlayer = playerId;
+        mutationInFlight = true;
+        try
+        {
+            if (needsDeckRefresh)
+            {
+                if (pendingMutation != null && !pendingMutation.IsCompleted)
+                {
+                    OnlineActionGate.ShowUnavailable(this);
+                    return false;
+                }
+
+                pendingMutation = null;
+                if (await LoadAsync(requestPlayer, useCardRenderDelay: false)) needsDeckRefresh = false;
+                // Refresh the displayed deck before the player chooses another change.
+                return false;
+            }
+
+            pendingMutation = send();
+            LibraryDeckMutationResponse response = await OnlineActionGate.AwaitResponseAsync(pendingMutation);
+            if (!OwnsScreen(requestPlayer)) return false;
+            if (IsUnconfirmed(response, requestPlayer))
+            {
+                needsDeckRefresh = true;
+                OnlineActionGate.ShowUnavailable(this);
+                return false;
+            }
+
+            pendingMutation = null;
+            return ApplyMutationResponse(response);
+        }
+        finally
+        {
+            mutationInFlight = false;
+        }
+    }
+
+    private bool OwnsScreen(string account) => this != null && gameObject.scene == SceneManager.GetActiveScene()
+        && playerId == account && ResolvePlayerId() == account;
+
+    private static bool IsUnconfirmed(LibraryDeckMutationResponse response, string account)
+    {
+        if (response == null) return true;
+        if (response.success) return response.playerId != account || response.context == null;
+        return response.stage == "readPlayerCards" || response.stage == "readPlayerDecksV2"
+            || response.stage == "writePlayerDecksV2";
     }
 
     public void SelectNextContext()
@@ -235,7 +293,7 @@ public class LibraryDeckController : MonoBehaviour
         return false;
     }
 
-    private bool ApplyMutationResponse(LibraryDeckMutationResponse response, bool renderFullContext)
+    private bool ApplyMutationResponse(LibraryDeckMutationResponse response)
     {
         if (response == null || !response.success)
         {
@@ -246,14 +304,7 @@ public class LibraryDeckController : MonoBehaviour
         }
 
         ReplaceContext(response.context);
-        if (renderFullContext)
-        {
-            RenderCurrentContext();
-        }
-        else
-        {
-            RenderCurrentDeckOnly();
-        }
+        RenderCurrentDeckOnly();
 
         return true;
     }
@@ -291,9 +342,11 @@ public class LibraryDeckController : MonoBehaviour
             if (CurrentState.visibleContexts[i].contextId == updatedContext.contextId)
             {
                 CurrentState.visibleContexts[i] = updatedContext;
-                currentContextIndex = i;
-                CurrentContext = updatedContext;
-                SetCurrentDeckFromActiveDeck();
+                if (i == currentContextIndex)
+                {
+                    CurrentContext = updatedContext;
+                    SetCurrentDeckFromActiveDeck();
+                }
                 return;
             }
         }
@@ -341,19 +394,22 @@ public class LibraryDeckController : MonoBehaviour
 
         int previousIndex = currentDeckIndex;
         LibraryDeckDto previousDeck = CurrentDeck;
-        currentDeckIndex = (currentDeckIndex + direction + slotCount) % slotCount;
-        CurrentDeck = GetDeckByIndex(CurrentContext, currentDeckIndex);
+        int nextIndex = (currentDeckIndex + direction + slotCount) % slotCount;
+        LibraryDeckDto nextDeck = GetDeckByIndex(CurrentContext, nextIndex);
         Debug.LogWarning(
-            $"[LibraryDeckController] Deck changed: direction={FormatDirection(direction)}, context={FormatContext(CurrentContext)}, slot={previousIndex}->{currentDeckIndex}/{slotCount}, deck={FormatDeck(previousDeck)}->{FormatDeck(CurrentDeck)}"
+            $"[LibraryDeckController] Deck selected: direction={FormatDirection(direction)}, context={FormatContext(CurrentContext)}, slot={previousIndex}->{nextIndex}/{slotCount}, deck={FormatDeck(previousDeck)}->{FormatDeck(nextDeck)}"
         );
 
-        if (CurrentDeck == null)
+        if (nextDeck == null)
         {
+            if (mutationInFlight) return false;
+            currentDeckIndex = nextIndex;
+            CurrentDeck = null;
             RenderCurrentDeckOnly();
             return true;
         }
 
-        return await SetActiveDeckAsync(CurrentDeck.deckId);
+        return await SetActiveDeckAsync(nextDeck.deckId);
     }
 
     private void RenderCurrentContext(bool useCardRenderDelay = false, bool showTransitionFrame = false)

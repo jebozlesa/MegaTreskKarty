@@ -1,15 +1,64 @@
+using System;
 using System.Collections;
 using System.IO;
 using System.Reflection;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
+using Object = UnityEngine.Object;
 
 public class AlbumDiagnosticsTests
 {
+    [Test]
+    public async Task OfflineDeckSwipeKeepsTheLastConfirmedDeckSelected()
+    {
+        var root = new GameObject("Library test");
+        var dialogObject = new GameObject("Connectivity notice");
+        dialogObject.transform.SetParent(root.transform);
+        try
+        {
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            Type controllerType = Type.GetType("LibraryDeckController, Assembly-CSharp", true);
+            Component controller = root.AddComponent(controllerType);
+            foreach (var binding in new[]
+            {
+                ("libraryDeckService", "LibraryDeckService"), ("album", "Album"), ("deckManager", "DeckManager"),
+            })
+            {
+                var component = root.AddComponent(Type.GetType(binding.Item2 + ", Assembly-CSharp", true));
+                controllerType.GetField(binding.Item1).SetValue(controller, component);
+            }
+            Component dialog = dialogObject.AddComponent(Type.GetType("ConfirmDialogController, Assembly-CSharp", true));
+            dialogObject.SetActive(false);
+            Component gate = root.AddComponent(Type.GetType("OnlineActionGate, Assembly-CSharp", true));
+            gate.GetType().GetField("dialog", privateInstance).SetValue(gate, dialog);
+            gate.GetType().GetField("isOffline", privateInstance).SetValue(gate, (Func<bool>)(() => true));
+
+            object context = JsonUtility.FromJson(
+                "{\"contextId\":\"rr\",\"maxDecks\":2,\"activeDeckId\":\"first\",\"decks\":[{\"deckId\":\"first\"},{\"deckId\":\"second\"}]}",
+                Type.GetType("LibraryContextDto, Assembly-CSharp", true));
+            object firstDeck = ((IList)context.GetType().GetField("decks").GetValue(context))[0];
+            controllerType.GetProperty("CurrentContext").SetValue(controller, context);
+            controllerType.GetProperty("CurrentDeck").SetValue(controller, firstDeck);
+            controllerType.GetField("playerId", privateInstance).SetValue(controller, "library-test-player");
+
+            var change = (Task<bool>)controllerType.GetMethod("MoveDeckAsync", privateInstance)
+                .Invoke(controller, new object[] { 1 });
+            Assert.IsFalse(await change);
+            Assert.AreSame(firstDeck, controllerType.GetProperty("CurrentDeck").GetValue(controller));
+            Assert.AreEqual(0, controllerType.GetField("currentDeckIndex", privateInstance).GetValue(controller));
+            Assert.IsTrue(dialogObject.activeSelf);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
     [Test]
     public void AlbumPlayerCardsLifecycle_HasVisibleDiagnostics()
     {

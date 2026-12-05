@@ -264,6 +264,7 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         {
             return;
         }
+        if (!OnlineActionGate.TryProceed(this)) return;
 
         if (recycleConfirmationDialog == null)
         {
@@ -310,6 +311,7 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         {
             yield break;
         }
+        if (!OnlineActionGate.TryProceed(this)) yield break;
 
         string playerId = ResolveLoggedInPlayerId();
         if (string.IsNullOrWhiteSpace(playerId))
@@ -325,14 +327,20 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         SceneLoadingOverlay.SetMessage("RECYCLING...");
         SceneLoadingOverlay.Show();
 
-        var recycleTask = cardRecycleService.RecycleCardAsync(playerId, cardId, requestId);
+        var recycleTask = OnlineActionGate.AwaitResponseAsync(cardRecycleService.RecycleCardAsync(playerId, cardId, requestId));
         yield return new WaitUntil(() => recycleTask.IsCompleted);
 
+        if (ResolveLoggedInPlayerId() != playerId || recycleTask.IsCanceled)
+        {
+            FinishRecycleRequest();
+            yield break;
+        }
         if (recycleTask.IsFaulted || recycleTask.Result == null)
         {
             string error = recycleTask.Exception != null ? recycleTask.Exception.GetBaseException().Message : "<no result>";
             Debug.LogError($"[CardRecycle] Server recycle failed: card={cardId}, requestId={requestId}, error={error}");
             FinishRecycleRequest();
+            OnlineActionGate.ShowUnavailable(this);
             yield break;
         }
 
@@ -343,12 +351,12 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
 
         if (!response.success)
         {
+            FinishRecycleRequest();
             if (response.error == "card_is_in_deck")
             {
                 ShowRecycleBlocked();
             }
-
-            FinishRecycleRequest();
+            else if (response.stage == "recyclePlayerCard") OnlineActionGate.ShowUnavailable(this);
             yield break;
         }
 

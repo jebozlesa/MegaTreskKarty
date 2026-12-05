@@ -12,6 +12,7 @@ public class ModeEntrySceneWiringTests
     [TestCase("MpDeckUnavailableDialog", "MP DECK")]
     [TestCase("BushidoDeckUnavailableDialog", "BUSHIDO DECK")]
     [TestCase("EntryCheckUnavailableDialog", "CHECK YOUR DECK")]
+    [TestCase("ConnectivityNotice", "CAN'T CONNECT")]
     public void AuthoredNoticeHasOneVisibleOkAndNoFullScreenDismissal(string name, string expectedCopy)
     {
         Type database = Type.GetType("UnityEditor.AssetDatabase, UnityEditor.CoreModule", true);
@@ -39,7 +40,7 @@ public class ModeEntrySceneWiringTests
     }
 
     [Test]
-    public void MainReplacesOnlyMpAndCampaignDirectSceneListeners()
+    public void MainGatesOnlineDestinationsAndKeepsSettingsLocal()
     {
         string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", "Main.unity"));
         Assert.AreEqual(2, Regex.Matches(scene, "m_MethodName: LoadSceneWithDeckCheck").Count);
@@ -47,23 +48,80 @@ public class ModeEntrySceneWiringTests
         StringAssert.Contains("deckContextId: campaign:bushido", scene);
         foreach (Match match in Regex.Matches(scene, @"m_MethodName: (\w+)(?:(?!m_MethodName:)[\s\S])*?m_StringArgument: (MultiplayerLobby|Campaign)\r?\n"))
             Assert.AreEqual("LoadSceneWithDeckCheck", match.Groups[1].Value);
-        StringAssert.Contains("m_StringArgument: Cards", scene);
-        StringAssert.Contains("m_StringArgument: Settings", scene);
+        foreach (Match match in Regex.Matches(scene, @"m_MethodName: (\w+)(?:(?!m_MethodName:)[\s\S])*?m_StringArgument: (Cards|Marketplace|Leaderboard|Settings)\r?\n"))
+            Assert.AreEqual(match.Groups[2].Value == "Settings" ? "LoadScene" : "LoadOnlineScene", match.Groups[1].Value);
+        Assert.AreEqual(3, Regex.Matches(scene, "m_MethodName: LoadOnlineScene").Count);
+        Assert.AreEqual(1, Regex.Matches(scene, "m_MethodName: LoadSceneGame").Count);
     }
 
     [Test]
-    public void CampaignProgressFailureHasItsOwnAuthoredRetryDialog()
+    public void TheSixNonMatchScenesUseOneNoticeAndTheCampaignMissionsEnterThroughPlayButton()
     {
-        string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", "Campaign.unity"));
-        string manager = File.ReadAllText(Path.Combine(Application.dataPath, "Scripts", "Campaign", "MissionManager.cs"));
-        StringAssert.Contains("progressUnavailableDialog: {fileID: ", scene);
-        Assert.IsFalse(Regex.IsMatch(scene, @"progressUnavailableDialog: \{fileID: 0\}"));
-        StringAssert.Contains("CampaignProgressUnavailableDialog", scene);
-        StringAssert.Contains("value: RETRY", scene);
-        StringAssert.Contains("m_text: BACK", scene);
-        StringAssert.Contains("m_MethodName: Cancel", scene);
-        StringAssert.Contains("ShowAuthored", manager);
-        Assert.IsFalse(manager.Contains(".Show(\""), "The runtime must not overwrite authored error copy.");
+        string meta = File.ReadAllText(Path.Combine(Application.dataPath, "Prefabs/ModeEntry/ConnectivityNotice.prefab.meta"));
+        string guid = Regex.Match(meta, @"guid: (\w+)").Groups[1].Value;
+        foreach (string name in new[] { "Main", "Campaign", "Cards", "Marketplace", "Leaderboard", "MultiplayerLobby" })
+        {
+            string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", name + ".unity"));
+            Assert.AreEqual(1, Regex.Matches(scene, @"m_SourcePrefab: \{fileID: 100100000, guid: " + guid).Count, name);
+            StringAssert.IsMatch(@"dialog: \{fileID: [1-9]\d*\}", scene, name);
+        }
+        foreach (string name in new[] { "Login", "Settings", "Game", "Multiplayer" })
+        {
+            string scene = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", name + ".unity"));
+            StringAssert.DoesNotContain(guid, scene, name);
+        }
+
+        string map = File.ReadAllText(Path.Combine(Application.dataPath, "Scenes", "Campaign.unity"));
+        Assert.AreEqual(10, Regex.Matches(map, @"value: LoadSceneGame\r?\n").Count);
+        StringAssert.DoesNotContain("CampaignProgressUnavailableDialog", map);
+    }
+
+    [TestCase(1080, 1920)]
+    [TestCase(1080, 2400)]
+    public void ConnectivityCopyFitsTheAuthoredDialog(int width, int height)
+    {
+        Type database = Type.GetType("UnityEditor.AssetDatabase, UnityEditor.CoreModule", true);
+        MethodInfo load = database.GetMethod("LoadAssetAtPath", new[] { typeof(string), typeof(Type) });
+        var prefab = (GameObject)load.Invoke(null, new object[]
+        {
+            "Assets/Prefabs/ModeEntry/ConnectivityNotice.prefab", typeof(GameObject),
+        });
+        Canvas modalCanvas = prefab.GetComponent<Canvas>();
+        Assert.IsNotNull(modalCanvas);
+        Assert.IsNotNull(prefab.GetComponent<GraphicRaycaster>());
+        var root = new GameObject("Notice test canvas", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            root.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            root.GetComponent<RectTransform>().sizeDelta = new Vector2(width, height);
+            GameObject instance = UnityEngine.Object.Instantiate(prefab, root.transform, false);
+            var dialog = instance.GetComponent(Type.GetType("ConfirmDialogController, Assembly-CSharp", true));
+            Type gateType = Type.GetType("OnlineActionGate, Assembly-CSharp", true);
+            Component gate = root.AddComponent(gateType);
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            gateType.GetField("dialog", privateInstance).SetValue(gate, dialog);
+            var text = (Component)Field(dialog, "messageText");
+            MethodInfo forceMesh = text.GetType().GetMethod("ForceMeshUpdate", new[] { typeof(bool), typeof(bool) });
+            foreach (bool offline in new[] { false, true })
+            {
+                gateType.GetField("isOffline", privateInstance).SetValue(gate, (Func<bool>)(() => offline));
+                gateType.GetMethod("ShowUnavailable").Invoke(null, new object[] { gate, null, null });
+                Canvas instanceCanvas = instance.GetComponent<Canvas>();
+                Assert.IsTrue(instanceCanvas.overrideSorting);
+                Assert.Greater(instanceCanvas.sortingOrder, 100, "The notice must cover highlighted tutorial controls.");
+                Canvas.ForceUpdateCanvases();
+                forceMesh.Invoke(text, new object[] { true, true });
+                string message = (string)text.GetType().GetProperty("text").GetValue(text);
+                StringAssert.StartsWith(offline ? "YOU'RE OFFLINE." : "CAN'T CONNECT RIGHT NOW.", message);
+                Assert.IsFalse((bool)text.GetType().GetProperty("isTextOverflowing").GetValue(text), message);
+                Assert.Greater(((RectTransform)text.transform).rect.width, 0f);
+                dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
+            }
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
     }
 
     [Test]

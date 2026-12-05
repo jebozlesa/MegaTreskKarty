@@ -84,7 +84,8 @@ public sealed class ConfirmDialogController : MonoBehaviour
 
     private static void NormalizeOverlayRoot(GameObject target)
     {
-        Canvas canvas = target.GetComponentInParent<Canvas>(true);
+        Transform parent = target.transform.parent;
+        Canvas canvas = parent != null ? parent.GetComponentInParent<Canvas>(true) : null;
         if (canvas != null && target.transform.parent != canvas.transform)
         {
             target.transform.SetParent(canvas.transform, false);

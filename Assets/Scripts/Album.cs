@@ -44,6 +44,7 @@ public class Album : MonoBehaviour
         SetTutorialVisible(false);
         if (backButton != null) backButton.SetActive(false);
         if (tutorialHelpButton != null) tutorialHelpButton.SetActive(false);
+        if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) return;
         SceneLoadingOverlay.SetMessage("LOADING LIBRARY...");
         SceneLoadingOverlay.Show();
         if (cardTutorial != null)
@@ -74,7 +75,6 @@ public class Album : MonoBehaviour
             TryLoginAgain();
         }
 
-        StartCoroutine(RefreshPlayerCurrencyBalance());
     }
 
     void TryLoginAgain()
@@ -106,6 +106,9 @@ public class Album : MonoBehaviour
 
     void OnLoginError(PlayFabError error)
     {
+        if (this == null) return;
+        SceneLoadingOverlay.Hide();
+        OnlineActionGate.ShowUnavailable(this, OnlineActionGate.ReturnToMain);
         Debug.LogError("Album.Start -- Chyba pri prihlásení: " + error.GenerateErrorReport());
     }
 
@@ -133,11 +136,14 @@ public class Album : MonoBehaviour
 
     public IEnumerator RefreshPlayerCurrencyBalance()
     {
+        if (!OnlineActionGate.TryProceed(this)) yield break;
         var request = new GetUserInventoryRequest();
         bool isCompleted = false;
+        bool failed = false;
 
         PlayFabClientAPI.GetUserInventory(request, result =>
         {
+            if (isCompleted || this == null) return;
             if (result.VirtualCurrency.ContainsKey("SK"))
             {
                 Debug.Log("Množstvo meny SK: " + result.VirtualCurrency["SK"]);
@@ -150,11 +156,19 @@ public class Album : MonoBehaviour
             isCompleted = true;
         }, error =>
         {
+            if (isCompleted || this == null) return;
+            failed = true;
             Debug.LogError("Chyba pri získavaní zostatku meny: " + error.GenerateErrorReport());
             isCompleted = true;
         });
 
-        yield return new WaitUntil(() => isCompleted);
+        float deadline = Time.realtimeSinceStartup + OnlineActionGate.ResponseWaitSeconds;
+        yield return new WaitUntil(() => isCompleted || Time.realtimeSinceStartup >= deadline);
+        if (!isCompleted || failed)
+        {
+            isCompleted = true;
+            OnlineActionGate.ShowUnavailable(this);
+        }
     }
 
     private IEnumerator VytvorKartyPlayFab()
@@ -172,9 +186,16 @@ public class Album : MonoBehaviour
 
         EnsureTutorialService();
         yield return StartCoroutine(libraryDeckController.LoadForCurrentPlayer());
+        if (libraryDeckController.CurrentState == null)
+        {
+            SceneLoadingOverlay.Hide();
+            OnlineActionGate.ShowUnavailable(this, OnlineActionGate.ReturnToMain);
+            yield break;
+        }
         yield return new WaitUntil(() => libraryCardsRenderCoroutine == null);
         yield return StartCoroutine(LoadLibraryTutorialState());
         SceneLoadingOverlay.Hide();
+        if (tutorialState?.success == true) StartCoroutine(RefreshPlayerCurrencyBalance());
     }
 
     public void RenderLibraryCards(
@@ -301,15 +322,21 @@ public class Album : MonoBehaviour
             yield break;
         }
 
-        System.Threading.Tasks.Task<TutorialStateResponse> stateTask = service.GetCurrentPlayerStateAsync();
+        if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) yield break;
+        string playerId = PlayFabManagerLogin.Instance?.LoggedInPlayerId;
+        bool verifyPendingTutorial = TutorialSessionState.TryGet(playerId, out TutorialStateResponse cached)
+            && LibraryTutorialActivationPolicy.ShouldRun(cached);
+        System.Threading.Tasks.Task<TutorialStateResponse> stateTask = OnlineActionGate.AwaitResponseAsync(
+            verifyPendingTutorial ? service.RefreshCurrentPlayerStateAsync() : service.GetCurrentPlayerStateAsync());
         yield return new WaitUntil(() => stateTask.IsCompleted);
 
-        tutorialState = stateTask.Result;
+        tutorialState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? stateTask.Result : null;
         if (tutorialState == null || !tutorialState.success)
         {
             Debug.LogError(
                 $"[Album] Tutorial state load failed: stage={tutorialState?.stage}, error={tutorialState?.error}"
             );
+            OnlineActionGate.ShowUnavailable(this, OnlineActionGate.ReturnToMain);
             yield break;
         }
 
