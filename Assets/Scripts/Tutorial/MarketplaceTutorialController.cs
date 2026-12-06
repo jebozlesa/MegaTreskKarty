@@ -21,10 +21,19 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
     [SerializeField]
     private Button firstHintInteractableButton;
 
+    [SerializeField] private RectTransform warriorsPackTile;
+    [SerializeField] private Button warriorsBuyButton;
+    [SerializeField] private Button[] otherPackButtons;
+    [SerializeField] private Image packSelectionDimmer;
+
     private readonly MarketplaceTutorialFlow flow = new MarketplaceTutorialFlow();
+    private readonly TutorialTargetSpotlight packSpotlight = new TutorialTargetSpotlight();
     private TutorialService tutorialService;
     private TutorialStateResponse currentState;
     private bool buttonsBound;
+    private bool purchaseUiVisible;
+    private bool[] originalPackInteractability;
+    private bool originalWarriorsInteractability;
 
     public bool CanSelectPack => flow.CanSelectPack;
 
@@ -37,6 +46,12 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
             || firstHintAcknowledgeButton == null
             || secondHintAcknowledgeButton == null
             || firstHintInteractableButton == null
+            || warriorsPackTile == null
+            || warriorsBuyButton == null
+            || packSelectionDimmer == null
+            || otherPackButtons == null
+            || otherPackButtons.Length == 0
+            || System.Array.Exists(otherPackButtons, button => button == null)
         )
         {
             Debug.LogError("[MarketplaceTutorial] Required tutorial references are not assigned.");
@@ -44,6 +59,12 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
         }
 
         tutorialService = service;
+        originalWarriorsInteractability = warriorsBuyButton.interactable;
+        originalPackInteractability = new bool[otherPackButtons.Length];
+        for (int i = 0; i < otherPackButtons.Length; i++)
+        {
+            originalPackInteractability[i] = otherPackButtons[i].interactable;
+        }
         BindButtons();
         Render();
         return true;
@@ -61,6 +82,14 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
     {
         SetPanelVisible(firstHintPanel, false);
         SetPanelVisible(secondHintPanel, false);
+        SetPackFocus(false);
+    }
+
+    public void SetPurchaseUiVisible(bool visible)
+    {
+        if (purchaseUiVisible == visible) return;
+        purchaseUiVisible = visible;
+        if (originalPackInteractability != null) Render();
     }
 
     public async void AcknowledgeCurrentInstruction()
@@ -161,6 +190,7 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
 
     private void OnDestroy()
     {
+        packSpotlight.Clear();
         if (!buttonsBound)
         {
             return;
@@ -187,6 +217,27 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
         else if (flow.Phase == MarketplaceTutorialPhase.SecondHint && secondHintPanel != null)
         {
             secondHintPanel.transform.SetAsLastSibling();
+        }
+
+        SetPackFocus(flow.IsActive);
+    }
+
+    private void SetPackFocus(bool restrictPacks)
+    {
+        bool showSelection = restrictPacks && flow.CanSelectPack && !purchaseUiVisible;
+        if (packSelectionDimmer != null)
+        {
+            SetPanelVisible(packSelectionDimmer.gameObject, showSelection);
+            if (showSelection) packSelectionDimmer.transform.SetAsLastSibling();
+        }
+        if (showSelection) packSpotlight.Show(warriorsPackTile, null);
+        else packSpotlight.Clear();
+
+        if (originalPackInteractability == null) return;
+        warriorsBuyButton.interactable = originalWarriorsInteractability && (!restrictPacks || showSelection);
+        for (int i = 0; i < otherPackButtons.Length; i++)
+        {
+            otherPackButtons[i].interactable = !restrictPacks && originalPackInteractability[i];
         }
     }
 

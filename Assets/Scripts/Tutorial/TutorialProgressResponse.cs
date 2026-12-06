@@ -86,6 +86,7 @@ public class TutorialGatesDto
 {
     public bool safeCardDeckState;
     public bool needsFirstPack;
+    public int? requiredFirstPackIndex;
     public bool needsLibraryDeckSwap;
     public bool criticalOnboardingComplete;
 }

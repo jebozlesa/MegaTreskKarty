@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class TutorialOnboardingRegressionTests
 {
@@ -72,6 +73,82 @@ public class TutorialOnboardingRegressionTests
         flowType.GetMethod("Restore").Invoke(flow, new object[] { true, false, true });
         Assert.AreEqual("Completed", ReadProperty(flowType, flow, "Phase").ToString());
         Assert.IsFalse((bool)ReadProperty(flowType, flow, "CanSelectPack"));
+    }
+
+    [Test]
+    public void MarketplaceFirstPurchaseAllowsOnlyWarriorsAndRestoresTheCatalog()
+    {
+        var root = new GameObject("Marketplace pack test", typeof(RectTransform), typeof(Canvas));
+        try
+        {
+            const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+            Type tutorialType = RuntimeType("MarketplaceTutorialController");
+            Component tutorial = root.AddComponent(tutorialType);
+            Button warriors = AddUi<Button>(root, "Warriors");
+            Button other = AddUi<Button>(root, "Other pack");
+            Image dimmer = AddUi<Image>(root, "Dimmer");
+            tutorialType.GetField("firstHintInteractableButton", privateInstance).SetValue(tutorial, AddUi<Button>(root, "Hint"));
+            tutorialType.GetField("warriorsPackTile", privateInstance).SetValue(tutorial, warriors.transform);
+            tutorialType.GetField("warriorsBuyButton", privateInstance).SetValue(tutorial, warriors);
+            tutorialType.GetField("otherPackButtons", privateInstance).SetValue(tutorial, new[] { other });
+            tutorialType.GetField("packSelectionDimmer", privateInstance).SetValue(tutorial, dimmer);
+            tutorialType.GetField("originalPackInteractability", privateInstance).SetValue(tutorial, new[] { true });
+            tutorialType.GetField("originalWarriorsInteractability", privateInstance).SetValue(tutorial, true);
+
+            Type marketType = RuntimeType("MarketplaceManager");
+            Component manager = root.AddComponent(marketType);
+            GameObject confirmation = AddUi<Image>(root, "Confirmation").gameObject;
+            confirmation.SetActive(false);
+            marketType.GetField("marketplaceTutorialController").SetValue(manager, tutorial);
+            marketType.GetField("purchaseConfirmationPanel").SetValue(manager, confirmation);
+            object state = JsonUtility.FromJson("{\"success\":true,\"gates\":{\"needsFirstPack\":true}}", RuntimeType("TutorialStateResponse"));
+            object gates = state.GetType().GetField("gates").GetValue(state);
+            gates.GetType().GetField("requiredFirstPackIndex").SetValue(gates, 0);
+            marketType.GetField("tutorialState", privateInstance).SetValue(manager, state);
+            marketType.GetField("firstPackTutorialActive", privateInstance).SetValue(manager, true);
+
+            object flow = tutorialType.GetField("flow", privateInstance).GetValue(tutorial);
+            flow.GetType().GetMethod("Restore").Invoke(flow, new object[] { true, true, true });
+            tutorialType.GetMethod("Render", privateInstance).Invoke(tutorial, null);
+            Assert.IsFalse(warriors.interactable);
+            Assert.IsFalse(other.interactable);
+            Assert.IsNull(warriors.GetComponent<Canvas>(), "The pack must stay behind the second hint.");
+            tutorialType.GetMethod("AcknowledgeCurrentInstruction").Invoke(tutorial, null);
+            Assert.IsTrue(warriors.interactable);
+            Assert.IsTrue(dimmer.gameObject.activeSelf);
+            Assert.IsTrue(warriors.GetComponent<Canvas>().overrideSorting);
+            Assert.IsFalse(other.interactable);
+
+            MethodInfo buy = marketType.GetMethod("StartGenerateCardPack");
+            buy.Invoke(manager, new object[] { 1 });
+            Assert.IsFalse(confirmation.activeSelf);
+            buy.Invoke(manager, new object[] { 0 });
+            Assert.IsTrue(confirmation.activeSelf);
+            Assert.IsFalse(dimmer.gameObject.activeSelf);
+            marketType.GetMethod("CancelPendingPackPurchase").Invoke(manager, null);
+            Assert.IsTrue(dimmer.gameObject.activeSelf);
+            Assert.IsTrue(warriors.interactable);
+            Assert.IsFalse(other.interactable);
+
+            flow.GetType().GetMethod("Restore").Invoke(flow, new object[] { true, false, true });
+            tutorialType.GetMethod("Render", privateInstance).Invoke(tutorial, null);
+            marketType.GetField("firstPackTutorialActive", privateInstance).SetValue(manager, false);
+            Assert.IsFalse(dimmer.gameObject.activeSelf);
+            Assert.IsTrue(other.interactable);
+            buy.Invoke(manager, new object[] { 1 });
+            Assert.IsTrue(confirmation.activeSelf);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    private static T AddUi<T>(GameObject parent, string name) where T : Component
+    {
+        var child = new GameObject(name, typeof(RectTransform), typeof(T));
+        child.transform.SetParent(parent.transform, false);
+        return child.GetComponent<T>();
     }
 
     [Test]
@@ -386,6 +463,23 @@ public class TutorialOnboardingRegressionTests
         StringAssert.DoesNotContain("MarketplaceTutorial, Assembly-CSharp", scene);
         StringAssert.DoesNotContain("guid: e9ac9957ad63b7b41acdc36df4e1179b", scene);
         StringAssert.DoesNotContain("MarketplaceTutorial, Assembly-CSharp", tutorialPanelPrefab);
+    }
+
+    [Test]
+    public void MarketplaceWarriorsFocusUsesTheExistingTileAndPackZeroAction()
+    {
+        string scene = ReadAsset("Scenes", "Marketplace.unity").Replace("\r\n", "\n");
+        string tileId = ReadReferencedFileId(scene, "warriorsPackTile");
+        string tile = ReadYamlObject(scene, "--- !u!224 &" + tileId);
+        string tileObjectId = ReadReferencedFileId(tile, "m_GameObject");
+        StringAssert.Contains("m_Name: CardDeckPanelWarriors", ReadYamlObject(scene, "--- !u!1 &" + tileObjectId));
+        string buy = ReadYamlObject(scene, "--- !u!114 &" + ReadReferencedFileId(scene, "warriorsBuyButton"));
+        string buyObjectId = ReadReferencedFileId(buy, "m_GameObject");
+        string sameComponent = @"(?:(?!^--- !u!)[\s\S])*?";
+        StringAssert.IsMatch(@"(?m)m_GameObject: \{fileID: " + buyObjectId + @"\}" + sameComponent
+            + @"m_MethodName: StartGenerateCardPack" + sameComponent + @"m_IntArgument: 0\b", scene);
+        StringAssert.Contains("m_Name: FirstPackSelectionDimmer", scene);
+        StringAssert.Contains("Choose the Warriors pack to start.", scene);
     }
 
     private static Type RuntimeType(string name)

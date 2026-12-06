@@ -105,11 +105,10 @@ public class MarketplaceManager : MonoBehaviour
 
     public void StartGenerateCardPack(int packIndex)
     {
-        if (firstPackTutorialActive
-            && (marketplaceTutorialController == null || !marketplaceTutorialController.CanSelectPack))
+        if (!CanSelectPack(packIndex))
         {
             Debug.LogWarning(
-                $"[MarketplaceManager] Tutorial pack selection ignored before instruction acknowledgement: packIndex={packIndex}"
+                $"[MarketplaceManager] Tutorial pack selection blocked: packIndex={packIndex}"
             );
             return;
         }
@@ -188,10 +187,16 @@ public class MarketplaceManager : MonoBehaviour
             return;
         }
 
+        if (!CanSelectPack(pendingPackIndex))
+        {
+            CancelPendingPackPurchase();
+            return;
+        }
         if (!OnlineActionGate.TryProceed(this)) return;
 
         int packIndex = pendingPackIndex;
         bool openLibraryAfterPurchase = ShouldOpenLibraryAfterPurchase();
+        isPurchasingPack = true;
         pendingPackIndex = -1;
         SetPurchaseConfirmationVisible(false);
 
@@ -212,7 +217,6 @@ public class MarketplaceManager : MonoBehaviour
 
     private IEnumerator HandleCardPackPurchase(int packIndex, bool openLibraryAfterPurchase)
     {
-        isPurchasingPack = true;
         SceneLoadingOverlay.SetMessage("BUYING...");
         SceneLoadingOverlay.Show();
 
@@ -220,6 +224,7 @@ public class MarketplaceManager : MonoBehaviour
 
         SceneLoadingOverlay.Hide();
         isPurchasingPack = false;
+        marketplaceTutorialController?.SetPurchaseUiVisible(false);
     }
 
     private IEnumerator PurchaseCardPackFromServer(int packIndex, bool openLibraryAfterPurchase)
@@ -317,7 +322,8 @@ public class MarketplaceManager : MonoBehaviour
             else if (response.stage == "validate_request" || response.stage == "validate_pack")
             {
                 ClearPendingPurchase(playerId);
-                OnlineActionGate.ShowUnavailable(this);
+                OnlineActionGate.ShowUnavailable(this, message: response.error == "first_pack_requires_warriors"
+                    ? "CHOOSE THE WARRIORS PACK TO CONTINUE." : null);
             }
             else OnlineActionGate.ShowUnavailable(this);
 
@@ -357,19 +363,21 @@ public class MarketplaceManager : MonoBehaviour
                 OnlineActionGate.AwaitResponseAsync(tutorialService.RefreshCurrentPlayerStateAsync());
             yield return new WaitUntil(() => stateTask.IsCompleted);
 
-            tutorialState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? stateTask.Result : null;
-            bool tutorialPurchaseVerified = tutorialState != null
-                && tutorialState.success
-                && tutorialState.gates?.safeCardDeckState == true
-                && tutorialState.gates.needsFirstPack == false;
+            TutorialStateResponse verifiedState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion
+                ? stateTask.Result : null;
+            bool tutorialPurchaseVerified = verifiedState != null
+                && verifiedState.success
+                && verifiedState.gates?.safeCardDeckState == true
+                && verifiedState.gates.needsFirstPack == false;
             if (!tutorialPurchaseVerified)
             {
-                Debug.LogWarning($"[MarketplaceManager] First pack verification failed: stage={tutorialState?.stage}, error={tutorialState?.error}");
+                Debug.LogWarning($"[MarketplaceManager] First pack verification failed: stage={verifiedState?.stage}, error={verifiedState?.error}");
                 OnlineActionGate.ShowUnavailable(this);
                 yield break;
             }
 
             ClearPendingPurchase(playerId);
+            tutorialState = verifiedState;
             firstPackTutorialActive = false;
             marketplaceTutorialController.Begin(tutorialState);
             SetBackBlocked(false);
@@ -524,7 +532,11 @@ public class MarketplaceManager : MonoBehaviour
         {
             purchaseConfirmationPanel.SetActive(visible);
         }
+        marketplaceTutorialController?.SetPurchaseUiVisible(visible || isPurchasingPack);
     }
+
+    private bool CanSelectPack(int packIndex) => !firstPackTutorialActive
+        || (marketplaceTutorialController?.CanSelectPack == true && tutorialState?.gates?.requiredFirstPackIndex == packIndex);
 
     private bool ShouldOpenLibraryAfterPurchase()
     {
@@ -565,11 +577,13 @@ public class MarketplaceManager : MonoBehaviour
         }
 
         tutorialState = stateTask.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? stateTask.Result : null;
-        if (tutorialState == null || !tutorialState.success)
+        if (tutorialState == null || !tutorialState.success
+            || (tutorialState.gates?.needsFirstPack == true && !tutorialState.gates.requiredFirstPackIndex.HasValue))
         {
             FailClosed(
                 $"Tutorial state load failed: stage={tutorialState?.stage}, error={tutorialState?.error}"
             );
+            tutorialState = null;
             yield break;
         }
     }
