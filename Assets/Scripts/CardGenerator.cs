@@ -47,6 +47,7 @@ public class CardGenerator : MonoBehaviour
         }
 
         cardInstance.SetActive(true);
+        AudioManager.Instance?.PlayCardAcquiredSound();
 
         yield return new WaitForSeconds(1.5f);
 

@@ -59,6 +59,8 @@ public sealed class MarketplaceTutorialController : MonoBehaviour
         }
 
         tutorialService = service;
+        TutorialViewportBackdrop.Attach(firstHintPanel);
+        TutorialViewportBackdrop.Attach(secondHintPanel);
         originalWarriorsInteractability = warriorsBuyButton.interactable;
         originalPackInteractability = new bool[otherPackButtons.Length];
         for (int i = 0; i < otherPackButtons.Length; i++)

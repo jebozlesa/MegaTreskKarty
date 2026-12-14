@@ -25,6 +25,13 @@ public class Attack92Handler
         yield return showDialog($"{attacker.cardName} uses Honesty");
         yield return animations.PlayHonestyAnimation(attacker.transform);
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (damage > 0)
         {
             yield return BattleValuePlayback.PlayDamage(

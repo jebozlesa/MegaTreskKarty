@@ -1,5 +1,4 @@
 using System.Collections;
-using UnityEngine;
 
 /// <summary>
 /// Attack ID 41: Experiment
@@ -23,36 +22,8 @@ public class Attack41Handler
         yield return showDialog($"{attacker.cardName} uses Experiment");
         yield return animations.PlayExperimentAnimation(attacker.transform);
 
-        if (damage > 0 && cardAnimator != null)
-        {
-            attacker.StartCoroutine(cardAnimator.AnimateDamage(defender, damage));
-        }
-
-        if (attackerSelfDamage > 0 && cardAnimator != null)
-        {
-            attacker.StartCoroutine(cardAnimator.AnimateDamage(attacker, attackerSelfDamage));
-        }
-
-        if (damage > 0 || attackerSelfDamage > 0)
-        {
-            yield return new WaitForSeconds(0.5f);
-        }
-
-        if (damage > 0)
-        {
-            BattleValuePlayback.ApplyDamage(defender, damage);
-        }
-
-        if (attackerSelfDamage > 0)
-        {
-            BattleValuePlayback.ApplyDamage(attacker, attackerSelfDamage);
-        }
-
-        if (damage > 0 || attackerSelfDamage > 0)
-        {
-            BattleValuePlayback.SyncHealthBar(attacker, isMyAttack, playerLifeBar, enemyLifeBar);
-            BattleValuePlayback.SyncHealthBar(defender, !isMyAttack, playerLifeBar, enemyLifeBar);
-        }
+        yield return BattleValuePlayback.PlaySimultaneousDamage(
+            attacker, defender, damage, attackerSelfDamage, isMyAttack, cardAnimator, playerLifeBar, enemyLifeBar);
 
         yield return showDialog($"{attacker.cardName} is trying something");
     }

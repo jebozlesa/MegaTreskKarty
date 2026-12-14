@@ -299,6 +299,13 @@ public partial class BattleResultProcessor : MonoBehaviour
         StartCoroutine(ShowDialog("TimelineV2 build error. Legacy playback disabled."));
     }
 
+    public void RenderMatchScore(MatchScoreDto score)
+    {
+        if (score == null || multiplayerService == null || killCounterManager == null) return;
+
+        killCounterManager.RenderServerScore(score, multiplayerService.HomePlayerId, multiplayerService.GuestPlayerId);
+    }
+
     private IEnumerator PlayTimelineAndRefresh(
         Kard myCard,
         Kard enemyCard,
@@ -311,13 +318,7 @@ public partial class BattleResultProcessor : MonoBehaviour
             PlayTimeline(myCard, enemyCard, myCardId, enemyCardId, steps)
         );
 
-        if (multiplayerService?.LatestMatchScore != null && killCounterManager != null)
-        {
-            killCounterManager.RenderServerScore(
-                multiplayerService.LatestMatchScore,
-                multiplayerService.MyPlayerId
-            );
-        }
+        RenderMatchScore(multiplayerService?.LatestMatchScore);
 
         if (multiplayerService != null
             && multiplayerService.CompleteStagedScoreLimitAfterPlayback())

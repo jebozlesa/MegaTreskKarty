@@ -18,6 +18,13 @@ public class Attack21Handler
         yield return showDialog($"{attacker.cardName} uses Terrify");
         yield return animations.PlayTerrifyAnimation(attacker.transform);
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (string.IsNullOrEmpty(attackResult) || attackResult == "resisted")
         {
             yield return animations.PlayAnimationNotEffective(defender.transform);

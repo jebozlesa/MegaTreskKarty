@@ -171,7 +171,6 @@ public class DeckManager : MonoBehaviour
 
         if (tutorialSwap)
         {
-            SceneLoadingOverlay.SetMessage("SAVING DECK...");
             SceneLoadingOverlay.Show();
         }
         bool swapped = await libraryDeckController.SwapActiveDeckCardAsync(

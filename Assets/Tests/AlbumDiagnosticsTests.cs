@@ -430,42 +430,28 @@ public class AlbumDiagnosticsTests
     [Test]
     public void CustomButton_RestoresPressedColorWhenDisabled()
     {
-        System.Type customButtonType = System.Type.GetType("CustomButton, Assembly-CSharp");
-        Assert.NotNull(customButtonType, "CustomButton must exist in Assembly-CSharp.");
-
-        GameObject buttonObject = new GameObject(
-            "CustomButtonUnderTest",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Image),
-            typeof(Button)
-        );
-
+        Component custom = CreatePressedButton(Color.black, 0f, out var button, out var image, out _);
         try
         {
-            buttonObject.SetActive(false);
-            Image image = buttonObject.GetComponent<Image>();
-            image.color = Color.black;
-
-            Component customButton = buttonObject.AddComponent(customButtonType);
-            FieldInfo innerImage = customButtonType.GetField("innerImage", BindingFlags.Instance | BindingFlags.Public);
-            Assert.NotNull(innerImage, "CustomButton.innerImage must remain assignable.");
-            innerImage.SetValue(customButton, image);
-
-            MethodInfo awake = customButtonType.GetMethod("Awake", BindingFlags.Instance | BindingFlags.NonPublic);
-            MethodInfo onDisable = customButtonType.GetMethod("OnDisable", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.NotNull(awake, "CustomButton must capture its original visual state during Awake.");
-            Assert.NotNull(onDisable, "CustomButton must restore its visual state when disabled.");
-
-            awake.Invoke(customButton, null);
-            image.color = Color.yellow;
-            onDisable.Invoke(customButton, null);
-
+            custom.gameObject.SetActive(false);
             Assert.AreEqual(Color.black, image.color, "Disabling a pressed CustomButton must restore its original color.");
+
+            // Card detail colors can be assigned after the prefab's Awake.
+            var cardColor = new Color(0.7f, 0.3f, 0.2f, 0.32f);
+            image.color = cardColor;
+            custom.gameObject.SetActive(true);
+            custom.gameObject.SetActive(false);
+            Assert.AreEqual(cardColor, image.color);
+
+            custom.gameObject.SetActive(true);
+            PressButton(button);
+            Assert.AreEqual(Color.yellow, image.color);
+            custom.gameObject.SetActive(false);
+            Assert.AreEqual(cardColor, image.color);
         }
         finally
         {
-            Object.DestroyImmediate(buttonObject);
+            Object.DestroyImmediate(custom.gameObject);
         }
     }
 
@@ -483,7 +469,7 @@ public class AlbumDiagnosticsTests
             for (int click = 1; click <= 2; click++)
             {
                 button.interactable = true;
-                image.color = Color.yellow;
+                PressButton(button);
                 ReleaseButton(button);
                 Assert.AreEqual(click, nativeCalls);
                 Assert.IsFalse(button.interactable);
@@ -587,7 +573,7 @@ public class AlbumDiagnosticsTests
             {
                 custom.gameObject.SetActive(true);
                 Assert.AreEqual(Color.white, image.color);
-                image.color = Color.yellow;
+                PressButton(button);
                 ReleaseButton(button);
                 yield return new WaitForSecondsRealtime(0.05f);
                 Assert.AreEqual(click, calls);
@@ -630,11 +616,16 @@ public class AlbumDiagnosticsTests
             type.GetField("onDelayedClick").SetValue(custom, delayed);
             root.SetActive(true);
             button = root.GetComponent<Button>();
-            // Reproduce the pressed visual without invoking the unrelated audio singleton.
-            image.color = Color.yellow;
+            PressButton(button);
             return custom;
         }
         catch { Object.DestroyImmediate(root); throw; }
+    }
+
+    private static void PressButton(Button button)
+    {
+        var pointer = new PointerEventData(null) { button = PointerEventData.InputButton.Left };
+        ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerDownHandler);
     }
 
     private static void ReleaseButton(Button button)

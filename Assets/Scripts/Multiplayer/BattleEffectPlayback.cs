@@ -169,7 +169,7 @@ public static class BattleEffectPlayback
             case 3:
                 return "Sleep";
             case 27:
-                return "Sleep";
+                return "Knockout";
             case 4:
                 return "Exposure";
             case 6:

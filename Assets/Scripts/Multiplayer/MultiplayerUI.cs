@@ -8,7 +8,7 @@ public class MultiplayerUI : MonoBehaviour
     // [OK] Konstanty pre dialog messages - centralne miesto pre vsetky UI texty
     public const string MSG_CHOOSE_ATTACK = "Choose your attack!";
     public const string MSG_WAITING_OPPONENT = "Waiting for opponent...";
-    public const string MSG_LOADING = "Loading...";
+    public const string MSG_LOADING = SceneLoadingOverlay.WaitMessage;
     public const string MSG_CHOOSE_FIGHTER = "Choose fighter!";
     
     [Header("UI References")]

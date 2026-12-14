@@ -18,6 +18,13 @@ public class Attack76Handler
         yield return animations.PlayGhostAnimation(attacker.transform, defender.transform);
         yield return showDialog($"{attacker.cardName} summons ghost");
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "feared")
         {
             yield return animations.PlayFearStartAnimation(defender.transform);

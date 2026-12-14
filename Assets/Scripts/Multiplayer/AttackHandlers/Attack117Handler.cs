@@ -17,6 +17,13 @@ public class Attack117Handler
         yield return animations.PlayActAnimation(attacker.transform);
         yield return showDialog($"{attacker.cardName} behaves like insane");
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "scared")
         {
             yield return animations.PlayAnimationTerrified(defender.transform);

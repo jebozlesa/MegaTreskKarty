@@ -1,7 +1,11 @@
+using System;
+
 public static class TutorialSessionState
 {
     private static string cachedPlayerId;
     private static TutorialStateResponse cachedState;
+
+    public static event Action StateChanged;
 
     public static bool TryGet(string playerId, out TutorialStateResponse state)
     {
@@ -23,11 +27,13 @@ public static class TutorialSessionState
 
         cachedPlayerId = playerId;
         cachedState = state;
+        StateChanged?.Invoke();
     }
 
     public static void Clear()
     {
         cachedPlayerId = null;
         cachedState = null;
+        StateChanged?.Invoke();
     }
 }

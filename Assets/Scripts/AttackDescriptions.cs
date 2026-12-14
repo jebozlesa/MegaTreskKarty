@@ -174,7 +174,7 @@ public class AttackDescriptions : MonoBehaviour
             case 49://DoubleEnvelopment
                 count = 1 + (attacker.knowledge / 4);
                 break;
-            case 50://ContinentalBlockade
+            case 50://Naval Blockade
                 count = 5 + (attacker.charisma / 2);
                 break;
             case 51://Depression
@@ -330,7 +330,7 @@ public class AttackDescriptions : MonoBehaviour
             case 101://Yperit
                 count = 5 + (attacker.attack / 2);
                 break;
-            case 102://Blitzkrieg
+            case 102://Lightning Offensive
                 count = 5 + (attacker.attack / 2);
                 break;
             case 103://Propaganda
@@ -573,7 +573,7 @@ public class AttackDescriptions : MonoBehaviour
                 dialogText.text = "Double Envelopment chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
                 break;
             case 50:
-                dialogText.text = "Continental Blockade chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
+                dialogText.text = "Naval Blockade chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
                 break;
             case 51:
                 dialogText.text = "Depression chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
@@ -729,7 +729,7 @@ public class AttackDescriptions : MonoBehaviour
                 dialogText.text = "Yperit chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
                 break;
             case 102:
-                dialogText.text = "Blitzkrieg chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
+                dialogText.text = AttackRegistry.GetAttackName(102) + " chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
                 break;
             case 103:
                 dialogText.text = "Propaganda chosen \nLaunch here !!! " + attacker.attackCount[attackType] + " remaining";
@@ -958,7 +958,7 @@ public class AttackDescriptions : MonoBehaviour
                 DoubleEnvelopment(buttonText);
                 break;
             case 50:
-                ContinentalBlockade(buttonText);
+                NavalBlockade(buttonText);
                 break;
             case 51:
                 Depression(buttonText);
@@ -1114,7 +1114,7 @@ public class AttackDescriptions : MonoBehaviour
                 Yperit(buttonText);
                 break;
             case 102:
-                Blitzkrieg(buttonText);
+                buttonText.text = AttackRegistry.GetAttackName(102);
                 break;
             case 103:
                 Propaganda(buttonText);
@@ -1476,9 +1476,9 @@ public class AttackDescriptions : MonoBehaviour
     }
 
     //50
-    public void ContinentalBlockade(TMP_Text buttonText)
+    public void NavalBlockade(TMP_Text buttonText)
     {
-        buttonText.text = "Continental Blockade";
+        buttonText.text = "Naval Blockade";
     }
 
     //51
@@ -1753,11 +1753,6 @@ public class AttackDescriptions : MonoBehaviour
     {
         buttonText.text = "Yperit";
     }
-    //102
-    public void Blitzkrieg(TMP_Text buttonText)
-    {
-        buttonText.text = "Blitzkrieg";
-    }
     //103
     public void Propaganda(TMP_Text buttonText)
     {
@@ -1917,7 +1912,7 @@ public class AttackDescriptions : MonoBehaviour
             case 47: return "Great Army";
             case 48: return "Scorched Earth";
             case 49: return "Double Envelopment";
-            case 50: return "Continental Blockade";
+            case 50: return "Naval Blockade";
             case 51: return "Depression";
             case 52: return "Self Isolation";
             case 53: return "Knife";
@@ -1969,7 +1964,7 @@ public class AttackDescriptions : MonoBehaviour
             case 99: return "Gladius";
             case 100: return "Shield Bash";
             case 101: return "Yperit";
-            case 102: return "Blitzkrieg";
+            case 102: return AttackRegistry.GetAttackName(102);
             case 103: return "Propaganda";
             case 104: return "Retiarius";
             case 105: return "Shuriken";

@@ -125,7 +125,7 @@ public class FightSystemMultiplayer : MonoBehaviour
 
         if (multiplayerUI != null)
         {
-            Debug.LogWarning("[FightSystemMultiplayer] Setting status to 'Loading...'");
+            Debug.LogWarning($"[FightSystemMultiplayer] Setting status to '{MultiplayerUI.MSG_LOADING}'");
             multiplayerUI.ShowStatus(MultiplayerUI.MSG_LOADING);
         }
 

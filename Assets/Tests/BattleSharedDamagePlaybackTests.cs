@@ -219,6 +219,159 @@ public class BattleSharedDamagePlaybackTests
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
+    [TestCase(4, "PlayForgivenessAnimation", "target-asleep", 0)]
+    [TestCase(11, "PlayScientificLectureAnimation", "target-asleep", 0)]
+    [TestCase(15, "PlaySingAnimation", "target-asleep", 0)]
+    [TestCase(21, "PlayTerrifyAnimation", "target-asleep", 0)]
+    [TestCase(27, "PlayTemptationAnimation", "target-asleep", 0)]
+    [TestCase(38, "PlayMarxismAnimation", "target-asleep", 0)]
+    [TestCase(51, "PlayDepressionAnimation", "target-asleep", 0)]
+    [TestCase(51, "PlayDepressionAnimation", "target-asleep-inspired", 0)]
+    [TestCase(64, "PlayHandcuffEscapeAnimation", "target-asleep", 0)]
+    [TestCase(65, "PlayIllusionAnimation", "target-asleep", 0)]
+    [TestCase(75, "PlayIambicPentameterAnimation", "target-asleep", 0)]
+    [TestCase(76, "PlayGhostAnimation", "target-asleep", 0)]
+    [TestCase(90, "PlayPhilosophyAnimation", "target-asleep", 0)]
+    [TestCase(91, "PlayCalmAnimation", "target-asleep", 0)]
+    [TestCase(92, "PlayHonestyAnimation", "target-asleep", 0)]
+    [TestCase(98, "PlayHungerStrikeAnimation", "target-asleep", 0)]
+    [TestCase(103, "PlayPropagandaAnimation", "target-asleep", 0)]
+    [TestCase(115, "PlayCubismAnimation", "target-asleep", 0)]
+    [TestCase(117, "PlayActAnimation", "target-asleep", 0)]
+    [TestCase(121, "PlayHonestyAnimation", "target-asleep", 92)]
+    [TestCase(121, "PlayActAnimation", "target-asleep", 117)]
+    [TestCase(0, "PlayArtInspirationEndAnimation", "target-asleep", 0)]
+    public void SleepingTargetPlaybackShowsCastPokerfaceAndSleepMessage(
+        int attackId, string castVisual, string result, int followUp)
+    {
+        var runtime = Array.Find(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "Assembly-CSharp");
+        Assert.IsNotNull(runtime);
+        Type cardType = runtime.GetType("Kard", true);
+        Type contextType = runtime.GetType("BattleTimelinePlaybackContext", true);
+        Type stepType = runtime.GetType("BattleStep", true);
+        var root = new GameObject("SleepingTargetPlayback", typeof(RectTransform));
+        root.SetActive(false);
+        try
+        {
+            Component Card(string id)
+            {
+                var child = new GameObject(id, typeof(RectTransform));
+                child.transform.SetParent(root.transform, false);
+                var card = child.AddComponent(cardType);
+                cardType.GetField("cardId").SetValue(card, id);
+                cardType.GetField("cardName").SetValue(card, id);
+                cardType.GetProperty("maxHealth").SetValue(card, 20);
+                cardType.GetProperty("health").SetValue(card, 18);
+                cardType.GetProperty("charisma").SetValue(card, 6);
+                return card;
+            }
+
+            var target = Card("Target");
+            var caster = Card("Caster");
+            var context = Activator.CreateInstance(contextType);
+            contextType.GetField("PlayerCard").SetValue(context, caster);
+            contextType.GetField("EnemyCard").SetValue(context, target);
+            contextType.GetField("PlayerCardId").SetValue(context, "Caster");
+            contextType.GetField("EnemyCardId").SetValue(context, "Target");
+            var dialog = root.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true));
+            var dialogText = dialog.GetType().GetProperty("text");
+            contextType.GetField("DialogText").SetValue(context, dialog);
+            var attack = root.AddComponent(runtime.GetType("Attack", true));
+            attack.GetType().GetField("attackAnimations").SetValue(attack,
+                root.AddComponent(runtime.GetType("AttackAnimations", true)));
+            contextType.GetField("AttackComponent").SetValue(context, attack);
+
+            var steps = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(stepType));
+            object AddStep(string type, string targetId)
+            {
+                var step = Activator.CreateInstance(stepType);
+                stepType.GetField("Type").SetValue(step, Enum.Parse(runtime.GetType("BattleStepType", true), type));
+                stepType.GetField("ActorCardId").SetValue(step, "Caster");
+                stepType.GetField("TargetCardId").SetValue(step, targetId);
+                steps.Add(step);
+                return step;
+            }
+
+            var cast = AddStep(attackId == 0 ? "OngoingActionResolved" : "Attack", "Target");
+            if (attackId == 0)
+            {
+                stepType.GetField("ActionType").SetValue(cast, "artInspiration");
+                stepType.GetField("Note").SetValue(cast, "Target is asleep");
+            }
+            else
+            {
+                stepType.GetField("AttackId").SetValue(cast, attackId);
+            }
+            if (followUp != 0)
+            {
+                result = "{\"subAttacks\":[{\"attackId\":118,\"attackResult\":\"hit_ko\",\"damage\":4}," +
+                    "{\"attackId\":" + followUp + ",\"attackResult\":\"target-asleep\",\"damage\":0}]}";
+            }
+            stepType.GetField("AttackResult").SetValue(cast, result);
+            if (attackId == 98)
+            {
+                var cost = AddStep("SelfDamage", "Caster");
+                stepType.GetField("Source").SetValue(cost, "attack");
+                stepType.GetField("Amount").SetValue(cost, 2);
+            }
+            if (attackId == 38 || attackId == 65)
+            {
+                var bonus = AddStep("StatChange", "Caster");
+                stepType.GetField("StatName").SetValue(bonus, "CHA");
+                stepType.GetField("Amount").SetValue(bonus, 1);
+            }
+
+            var visuals = new List<string>();
+            var dialogs = new List<string>();
+            var targetFeedback = new List<string>();
+            void Drain(System.Collections.IEnumerator routine)
+            {
+                if (routine.GetType().DeclaringType?.Name == "AttackAnimations")
+                {
+                    visuals.Add(routine.GetType().Name);
+                    if (routine.GetType().Name.StartsWith("<PlayAnimationNotEffective>"))
+                        targetFeedback.Add("pokerface");
+                    return;
+                }
+                while (routine.MoveNext())
+                {
+                    if (routine.GetType().Name.Contains("<ShowDialog>"))
+                    {
+                        string message = (string)dialogText.GetValue(dialog);
+                        dialogs.Add(message);
+                        if (message == "Target is asleep")
+                            targetFeedback.Add(message);
+                    }
+                    if (routine.Current is System.Collections.IEnumerator nested)
+                        Drain(nested);
+                }
+            }
+            Drain((System.Collections.IEnumerator)runtime.GetType("BattleTimelinePlayback", true).GetMethod("Play")
+                .Invoke(null, new object[] { context, steps }));
+            var expected = new List<string>();
+            if (followUp != 0)
+                expected.AddRange(new[] { "PlayFootballAnimation", "PlayKnockoutAnimation" });
+            expected.AddRange(new[] { castVisual, "PlayAnimationNotEffective" });
+            if (result == "target-asleep-inspired")
+                expected.Add("PlayArtInspirationStartAnimation");
+            Assert.AreEqual(expected.Count, visuals.Count);
+            for (int i = 0; i < expected.Count; i++)
+                StringAssert.StartsWith($"<{expected[i]}>", visuals[i]);
+            CollectionAssert.AreEqual(new[] { "pokerface", "Target is asleep" }, targetFeedback);
+            int sleepMessage = dialogs.IndexOf("Target is asleep");
+            Assert.GreaterOrEqual(sleepMessage, 0);
+            Assert.AreEqual(sleepMessage, dialogs.LastIndexOf("Target is asleep"));
+            string[] aftermath = result == "target-asleep-inspired"
+                ? new[] { "Caster is empowered by muse" }
+                : attackId == 98 ? new[] { "Caster is hurt!" } : Array.Empty<string>();
+            CollectionAssert.AreEqual(aftermath, dialogs.GetRange(sleepMessage + 1, dialogs.Count - sleepMessage - 1));
+            Assert.AreEqual(followUp != 0 ? 14 : 18, cardType.GetProperty("health").GetValue(target));
+            Assert.AreEqual(attackId == 98 ? 16 : 18, cardType.GetProperty("health").GetValue(caster));
+            Assert.AreEqual(attackId == 38 || attackId == 65 ? 7 : 6, cardType.GetProperty("charisma").GetValue(caster));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
     [TestCase("caster", "caster", "attack", false, 3)]
     [TestCase("caster", "target", "attack", false, 3)]
     [TestCase("other", "caster", "attack", false, 0)]
@@ -322,6 +475,14 @@ public class BattleSharedDamagePlaybackTests
             int Health() => (int)cardType.GetProperty("health").GetValue(card);
             string visual = effectType == 1 ? "PlayBleedContinueAnimation" : effectType == 16 ? "PlayBurnContinueAnimation"
                 : effectType == 4 ? "PlayExposureAnimation" : heal ? "PlayFamineContinueAnimation" : "PlayPoisonContinueAnimation";
+            string expectedDialog = effectType switch
+            {
+                1 => "Subject is bleeding!",
+                16 => "Subject is on fire!",
+                4 => "Subject is irradiated",
+                24 => "Subject is poisoned!",
+                _ => null
+            };
             var trace = new List<string>();
             int values = 0;
             int visuals = 0;
@@ -355,7 +516,13 @@ public class BattleSharedDamagePlaybackTests
                 if (name.Contains("<ShowDialog>"))
                 {
                     Assert.AreEqual(health - amount * values, Health());
+                    Assert.IsTrue(routine.MoveNext());
+                    Assert.IsInstanceOf<WaitForSeconds>(routine.Current);
+                    Assert.AreEqual(expectedDialog, textType.GetProperty("text").GetValue(text));
+                    Assert.AreEqual(isPlayer ? Color.blue : Color.red, textType.GetProperty("color").GetValue(text));
+                    Assert.IsFalse(routine.MoveNext());
                     trace.Add("copy");
+                    return;
                 }
                 while (routine.MoveNext())
                 {
@@ -376,7 +543,6 @@ public class BattleSharedDamagePlaybackTests
             CollectionAssert.AreEqual(expected, trace);
             Assert.AreEqual(health + (heal ? amount : -amount) * instances, Health());
             Assert.AreEqual(heal ? 0 : instances, ticks, "Retain one tick wait per damaging instance");
-            if (!heal) StringAssert.Contains(effectType == 4 ? "is irradiated" : "-" + amount + " HP", (string)textType.GetProperty("text").GetValue(text));
         }
         finally { UnityEngine.Object.DestroyImmediate(root); }
     }
@@ -507,24 +673,24 @@ public class BattleSharedDamagePlaybackTests
     }
 
     [Test]
-    public void OnlyExplicitSpecialCaseHandlers_UseManualParallelDamagePlayback()
+    public void OnlyCarHitAndExperiment_UseSharedSimultaneousDamagePlayback()
     {
         string handlersDir = Path.Combine(Application.dataPath, "Scripts", "Multiplayer", "AttackHandlers");
         string[] allHandlerFiles = Directory.GetFiles(handlersDir, "Attack*Handler.cs");
 
-        var manualDamageHandlers = new List<string>();
+        var simultaneousDamageHandlers = new List<string>();
         foreach (string path in allHandlerFiles)
         {
             string source = File.ReadAllText(path);
-            if (source.Contains("AnimateDamage(defender, damage)") || source.Contains("AnimateDamage(attacker, attackerSelfDamage)"))
+            if (source.Contains("BattleValuePlayback.PlaySimultaneousDamage("))
             {
-                manualDamageHandlers.Add(Path.GetFileName(path));
+                simultaneousDamageHandlers.Add(Path.GetFileName(path));
             }
         }
 
         CollectionAssert.AreEquivalent(
             new[] { "Attack7Handler.cs", "Attack41Handler.cs" },
-            manualDamageHandlers
+            simultaneousDamageHandlers
         );
     }
 
@@ -588,7 +754,7 @@ public class BattleSharedDamagePlaybackTests
     [TestCase(1, "Bleed")]
     [TestCase(2, "Asceticism")]
     [TestCase(3, "Sleep")]
-    [TestCase(27, "Sleep")]
+    [TestCase(27, "Knockout")]
     [TestCase(4, "Exposure")]
     [TestCase(6, "Fury")]
     [TestCase(7, "Famine")]
@@ -654,7 +820,7 @@ public class BattleSharedDamagePlaybackTests
         string cue = ExtractMethodBlock(source, "private static IEnumerator PlayEffectTriggeredAnimation(");
         StringAssert.Contains("animations.PlayConfusionDecisionAnimation(card.transform)", cue);
         StringAssert.Contains("is confused. Screw the plan!", cue);
-        StringAssert.Contains("card.cardId == context.PlayerCardId", cue);
+        StringAssert.Contains("GetDialogColor(context, card.cardId)", cue);
         Assert.IsFalse(ExtractMethodBlock(source, "public static IEnumerator Play(")
             .Contains("case BattleStepType.ConfusionForgot:"));
     }
@@ -681,7 +847,7 @@ public class BattleSharedDamagePlaybackTests
             var method = playbackType.GetMethod("ShowDialog",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             var routine = (System.Collections.IEnumerator)method.Invoke(null,
-                new object[] { context, "NAME is confused. Screw the plan!", (bool?)isPlayer });
+                new object[] { context, "NAME is confused. Screw the plan!", isPlayer ? Color.blue : Color.red });
             Assert.IsTrue(routine.MoveNext());
             Assert.AreEqual("NAME is confused. Screw the plan!", textType.GetProperty("text").GetValue(text));
             Assert.AreEqual(isPlayer ? Color.blue : Color.red, textType.GetProperty("color").GetValue(text));
@@ -691,6 +857,170 @@ public class BattleSharedDamagePlaybackTests
         {
             UnityEngine.Object.DestroyImmediate(root);
         }
+    }
+
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public void BattleDialogKeepsEachMessageAndColorPairedThroughPlayback(bool casterIsPlayer, bool hasCompletionDialog)
+    {
+        var runtime = Array.Find(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "Assembly-CSharp");
+        Type cardType = runtime.GetType("Kard", true);
+        Type contextType = runtime.GetType("BattleTimelinePlaybackContext", true);
+        Type stepType = runtime.GetType("BattleStep", true);
+        Type eventType = runtime.GetType("BattleStepType", true);
+        Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
+        var root = new GameObject("BattleDialogPlayback", typeof(RectTransform));
+        root.SetActive(false);
+        try
+        {
+            Component Card(string id)
+            {
+                var child = new GameObject(id, typeof(RectTransform));
+                child.transform.SetParent(root.transform, false);
+                var card = child.AddComponent(cardType);
+                cardType.GetField("cardId").SetValue(card, id);
+                cardType.GetField("cardName").SetValue(card, id);
+                cardType.GetProperty("health").SetValue(card, 20);
+                cardType.GetProperty("maxHealth").SetValue(card, 20);
+                return card;
+            }
+
+            var caster = Card("Caster");
+            var target = Card("Target");
+            var context = Activator.CreateInstance(contextType);
+            contextType.GetField("PlayerCard").SetValue(context, casterIsPlayer ? caster : target);
+            contextType.GetField("EnemyCard").SetValue(context, casterIsPlayer ? target : caster);
+            contextType.GetField("PlayerCardId").SetValue(context, casterIsPlayer ? "Caster" : "Target");
+            contextType.GetField("EnemyCardId").SetValue(context, casterIsPlayer ? "Target" : "Caster");
+            var text = root.AddComponent(textType);
+            var textProperty = textType.GetProperty("text");
+            var colorProperty = textType.GetProperty("color");
+            textProperty.SetValue(text, "Resolving battle...");
+            colorProperty.SetValue(text, Color.black);
+            contextType.GetField("DialogText").SetValue(context, text);
+            contextType.GetField("FinalDelaySeconds").SetValue(context, 0f);
+            if (hasCompletionDialog)
+                contextType.GetField("CompletionDialog").SetValue(context, "Preparing next turn...");
+            var attack = root.AddComponent(runtime.GetType("Attack", true));
+            attack.GetType().GetField("attackAnimations").SetValue(attack,
+                root.AddComponent(runtime.GetType("AttackAnimations", true)));
+            contextType.GetField("AttackComponent").SetValue(context, attack);
+
+            var steps = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(stepType));
+            void AddStep(string kind, string actorId, string targetId, params (string Field, object Value)[] fields)
+            {
+                var step = Activator.CreateInstance(stepType);
+                stepType.GetField("Type").SetValue(step, Enum.Parse(eventType, kind));
+                stepType.GetField("ActorCardId").SetValue(step, actorId);
+                stepType.GetField("TargetCardId").SetValue(step, targetId);
+                foreach (var field in fields)
+                    stepType.GetField(field.Field).SetValue(step, field.Value);
+                steps.Add(step);
+            }
+            AddStep("Attack", "Caster", "Target", ("AttackId", 10), ("EffectsApplied",
+                new List<Dictionary<string, object>> { new Dictionary<string, object> { { "type", 1 } } }));
+            AddStep("Damage", "Caster", "Target", ("Source", "attack"), ("Amount", 1));
+            AddStep("EffectApplied", "Caster", "Target", ("AttackId", 10), ("EffectType", 1), ("Duration", 2));
+            AddStep("Damage", "Target", "Target", ("Source", "bleed"), ("EffectType", 1), ("Amount", 2));
+            AddStep("SelfDamage", "Caster", "Caster", ("Source", "attack"), ("Amount", 3));
+            AddStep("Blocked", "Caster", "Target", ("BlockedBy", 12));
+            AddStep("EffectApplied", "Target", "Caster", ("AttackId", 64), ("EffectType", 17), ("Duration", 2));
+            AddStep("EffectTriggered", "Caster", "Caster", ("EffectType", 17));
+            AddStep("OngoingActionResolved", "Target", "Caster", ("ActionType", "artInspiration"));
+
+            var before = new List<(string, Color)>();
+            var displayed = new List<(string, Color)>();
+            (string, Color) ReadDialog() => ((string)textProperty.GetValue(text), (Color)colorProperty.GetValue(text));
+            void Drain(System.Collections.IEnumerator routine)
+            {
+                string name = routine.GetType().Name;
+                // Skip scene-dependent visuals in this fixture while running the production dialog callbacks.
+                if (routine.GetType().DeclaringType?.Name == "AttackAnimations" || name.Contains("<AddEffectIconOnly>"))
+                    return;
+                if (name.Contains("<ShowDialog>"))
+                {
+                    before.Add(ReadDialog());
+                    Assert.IsTrue(routine.MoveNext());
+                    Assert.IsInstanceOf<WaitForSeconds>(routine.Current);
+                    displayed.Add(ReadDialog());
+                    Assert.IsFalse(routine.MoveNext());
+                    return;
+                }
+                while (routine.MoveNext())
+                    if (routine.Current is System.Collections.IEnumerator nested) Drain(nested);
+            }
+            Drain((System.Collections.IEnumerator)runtime.GetType("BattleTimelinePlayback", true).GetMethod("Play")
+                .Invoke(null, new object[] { context, steps }));
+
+            Color casterColor = casterIsPlayer ? Color.blue : Color.red;
+            Color targetColor = casterIsPlayer ? Color.red : Color.blue;
+            var expected = new List<(string, Color)>
+            {
+                ("Caster uses Scratch!", casterColor),
+                ("Caster scratches opponent!", casterColor),
+                ("Target is bleeding!", casterColor),
+                ("Target is bleeding!", targetColor),
+                ("Caster is hurt!", casterColor),
+                ("The blockade holds strong", casterColor),
+                ("Caster is confused", targetColor),
+                ("Caster is confused. Screw the plan!", casterColor),
+                ("Target finished his creation", targetColor),
+                ("Caster is impressed by masterpiece", targetColor)
+            };
+            if (hasCompletionDialog)
+                expected.Add(("Preparing next turn...", Color.black));
+            var previous = new List<(string, Color)>(expected);
+            previous.Insert(0, ("Resolving battle...", Color.black));
+            previous.RemoveAt(previous.Count - 1);
+            CollectionAssert.AreEqual(expected, displayed, "Each dialog must publish its own text and color before waiting.");
+            CollectionAssert.AreEqual(previous, before, "The previous message must keep its color until the next write.");
+            Assert.AreEqual(expected[expected.Count - 1], ReadDialog(), "Ending playback must keep the last pair intact.");
+            Assert.AreEqual(17, cardType.GetProperty("health").GetValue(caster), "Self-damage still applies.");
+            Assert.AreEqual(17, cardType.GetProperty("health").GetValue(target), "Direct damage and Bleed still apply.");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
+    [TestCase("RoyalRumbleShellController", "RoyalRumbleBattleEnvelopeDto", "Choose attack!", false, false, false)]
+    [TestCase("RoyalRumbleShellController", "RoyalRumbleBattleEnvelopeDto", "Choose your next fighter!", true, false, false)]
+    [TestCase("RoyalRumbleShellController", "RoyalRumbleBattleEnvelopeDto", "Enemy sends the next fighter...", false, true, false)]
+    [TestCase("RoyalRumbleShellController", "RoyalRumbleBattleEnvelopeDto", "You won the Royal Rumble!", false, false, true)]
+    [TestCase("CampaignOnlineShellController", "CampaignOnlineBattleEnvelopeDto", "Choose attack!", false, false, false)]
+    [TestCase("CampaignOnlineShellController", "CampaignOnlineBattleEnvelopeDto", "Choose your next fighter!", true, false, false)]
+    [TestCase("CampaignOnlineShellController", "CampaignOnlineBattleEnvelopeDto", "Enemy sends the next fighter...", false, true, false)]
+    [TestCase("CampaignOnlineShellController", "CampaignOnlineBattleEnvelopeDto", "Campaign mission won!", false, false, true)]
+    public void BattleDialogUsesNeutralColorInSoloPostBattleStatus(
+        string controllerName, string envelopeName, string expected, bool replacePlayer, bool replaceEnemy, bool ended)
+    {
+        const System.Reflection.BindingFlags privateInstance =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var runtime = Array.Find(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "Assembly-CSharp");
+        Type controllerType = runtime.GetType(controllerName, true);
+        Type envelopeType = runtime.GetType(envelopeName, true);
+        Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
+        var root = new GameObject("BattleDialogHandoff", typeof(RectTransform));
+        root.SetActive(false);
+        try
+        {
+            var controller = root.AddComponent(controllerType);
+            var text = root.AddComponent(textType);
+            textType.GetProperty("text").SetValue(text, "Last battle action");
+            textType.GetProperty("color").SetValue(text, Color.red);
+            controllerType.GetField("dialogText").SetValue(controller, text);
+            var envelope = Activator.CreateInstance(envelopeType);
+            envelopeType.GetField("playerNeedsReplacement").SetValue(envelope, replacePlayer);
+            envelopeType.GetField("enemyNeedsReplacement").SetValue(envelope, replaceEnemy);
+            envelopeType.GetField("runEnded").SetValue(envelope, ended);
+            envelopeType.GetField("runStatus").SetValue(envelope, "won");
+
+            controllerType.GetMethod("ApplyPostBattleStatus", privateInstance).Invoke(controller, new[] { envelope });
+
+            Assert.AreEqual(expected, textType.GetProperty("text").GetValue(text));
+            Assert.AreEqual(Color.black, textType.GetProperty("color").GetValue(text));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(root); }
     }
 
     [Test]
@@ -1152,14 +1482,43 @@ public class BattleSharedDamagePlaybackTests
     }
 
     [Test]
-    public void SnapshotEffectIcons_SharedSleepVisualNameDoesNotCreateDuplicatesOnReplacement()
+    public void SnapshotEffectIcons_ReplaceSleepWithKnockoutAndKeepBlockade()
     {
         using var fixture = new EffectIconFixture();
-        fixture.Sync(3);
-        Transform sleep = fixture.Icons.GetChild(0);
-        fixture.Sync(27);
+        fixture.Sync(12, 3);
+        Transform blockade = fixture.Icons.GetChild(0);
+        Transform sleep = fixture.Icons.GetChild(1);
+        AssertIconSprite(blockade, "blockade");
+        AssertIconSprite(sleep, "sleep");
+
+        fixture.Sync(12, 27);
+        Assert.AreEqual(2, fixture.Icons.childCount);
+        Assert.AreSame(blockade, fixture.Icons.GetChild(0));
+        Assert.AreNotSame(sleep, fixture.Icons.GetChild(1));
+        AssertIconSprite(fixture.Icons.GetChild(1), "knockout");
+    }
+
+    [UnityEngine.TestTools.UnityTest]
+    public System.Collections.IEnumerator TimelineEffectIcons_ApplyAndRemoveTheNewSpritesIndependently()
+    {
+        using var fixture = new EffectIconFixture();
+        yield return fixture.Play(12, "EffectApplied");
+        yield return fixture.Play(27, "EffectApplied");
+        Assert.AreEqual(2, fixture.Icons.childCount);
+        AssertIconSprite(fixture.Icons.GetChild(0), "blockade");
+        AssertIconSprite(fixture.Icons.GetChild(1), "knockout");
+        yield return fixture.Play(27, "EffectRemoved");
         Assert.AreEqual(1, fixture.Icons.childCount);
-        Assert.AreSame(sleep, fixture.Icons.GetChild(0));
+        AssertIconSprite(fixture.Icons.GetChild(0), "blockade");
+        yield return fixture.Play(12, "EffectRemoved");
+        Assert.AreEqual(0, fixture.Icons.childCount);
+    }
+
+    private static void AssertIconSprite(Transform icon, string fileName)
+    {
+        var expected = Resources.Load<Sprite>("Game/EffectIcons/" + fileName);
+        Assert.IsNotNull(expected);
+        Assert.AreSame(expected, icon.GetComponent<UnityEngine.UI.Image>().sprite);
     }
 
     [Test]
@@ -1244,7 +1603,9 @@ public class BattleSharedDamagePlaybackTests
             method.Invoke(null, new object[] { Card, effects });
         }
 
-        public System.Collections.IEnumerator Play(params string[] names)
+        public System.Collections.IEnumerator Play(params string[] names) => Play(1, names);
+
+        public System.Collections.IEnumerator Play(int effect, params string[] names)
         {
             Type stepType = runtime.GetType("BattleStep", true);
             Type contextType = runtime.GetType("BattleTimelinePlaybackContext", true);
@@ -1262,7 +1623,7 @@ public class BattleSharedDamagePlaybackTests
                 stepType.GetField("Type").SetValue(step, Enum.Parse(eventType, name));
                 stepType.GetField("ActorCardId").SetValue(step, "recipient");
                 stepType.GetField("TargetCardId").SetValue(step, "recipient");
-                stepType.GetField("EffectType").SetValue(step, 1);
+                stepType.GetField("EffectType").SetValue(step, effect);
                 stepType.GetField("Duration").SetValue(step, 2);
                 stepType.GetField("Source").SetValue(step, "attack");
                 stepType.GetField("RemovalReason").SetValue(step, "cleansed");
@@ -1418,7 +1779,6 @@ public class BattleSharedDamagePlaybackTests
         );
         StringAssert.Contains("campaignContentRoot", source);
         StringAssert.Contains("SetCampaignContentVisible(false);", source);
-        StringAssert.Contains("SceneLoadingOverlay.SetMessage(\"LOADING...\");", source);
         StringAssert.Contains("SceneLoadingOverlay.Show();", source);
         StringAssert.Contains("SceneLoadingOverlay.Hide();", source);
         StringAssert.Contains("SetCampaignContentVisible(true);", source);

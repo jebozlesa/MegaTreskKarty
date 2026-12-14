@@ -4,6 +4,9 @@ using UnityEngine.UI;
 
 public class EnvironmentRandomizer : MonoBehaviour
 {
+    private const string BattleArtFolder = "Backgrounds/Battle/Art";
+    private const string BattleMusicFolder = "Backgrounds/Battle/Music";
+
     public Image backgroundImage;
     private AudioSource audioSource;
 
@@ -11,6 +14,8 @@ public class EnvironmentRandomizer : MonoBehaviour
     {
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.volume = 0.5f;
+        audioSource.loop = true;
+        TutorialSessionState.StateChanged += UpdateAudioState;
 
         ApplyRandomEnvironment();
         UpdateAudioState();
@@ -18,40 +23,51 @@ public class EnvironmentRandomizer : MonoBehaviour
 
     private void ApplyRandomEnvironment()
     {
-        Sprite[] backgrounds = Resources.LoadAll<Sprite>("Backgrounds");
-        Dictionary<string, AudioClip> backgroundSounds = new Dictionary<string, AudioClip>();
-
-        foreach (AudioClip sound in Resources.LoadAll<AudioClip>("BackgroundSound"))
+        var environments = new List<(Sprite background, AudioClip music)>();
+        foreach (Sprite background in Resources.LoadAll<Sprite>(BattleArtFolder))
         {
-            backgroundSounds[sound.name] = sound;
-        }
-
-        if (backgrounds.Length > 0)
-        {
-            int randomIndex = Random.Range(0, backgrounds.Length);
-            backgroundImage.sprite = backgrounds[randomIndex];
-
-            if (backgroundSounds.TryGetValue(backgrounds[randomIndex].name, out AudioClip matchingSound))
+            AudioClip music = Resources.Load<AudioClip>($"{BattleMusicFolder}/{background.name}");
+            if (music != null)
             {
-                audioSource.clip = matchingSound;
-                audioSource.loop = true;
-                audioSource.Play();
+                environments.Add((background, music));
             }
             else
             {
-                Debug.LogWarning($"No matching background sound found for {backgrounds[randomIndex].name}");
+                Debug.LogWarning($"Battle background '{background.name}' is missing its matching music clip.");
             }
         }
-        else
+
+        if (environments.Count == 0)
         {
-            Debug.LogWarning("No background sprites were found in Resources/Backgrounds.");
+            Debug.LogWarning("No paired battle backgrounds and music were found.");
+            return;
         }
+
+        var environment = environments[Random.Range(0, environments.Count)];
+        if (GameParameters.MissionID <= 0)
+        {
+            backgroundImage.sprite = environment.background;
+        }
+        audioSource.clip = environment.music;
     }
 
     private void UpdateAudioState()
     {
         GameAudioSettings.ApplyMasterAudioState();
-        audioSource.mute = !GameAudioSettings.IsMusicEnabled || !GameAudioSettings.IsSoundEnabled;
+
+        if (audioSource.clip != null && GameAudioSettings.ShouldPlayBackgroundMusic())
+        {
+            if (!audioSource.isPlaying) audioSource.Play();
+        }
+        else if (audioSource.isPlaying)
+        {
+            audioSource.Stop();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        TutorialSessionState.StateChanged -= UpdateAudioState;
     }
 
     private void OnApplicationPause(bool pauseStatus)
@@ -59,16 +75,7 @@ public class EnvironmentRandomizer : MonoBehaviour
         if (!pauseStatus)
         {
             AudioSettings.Reset(AudioSettings.GetConfiguration());
-            UpdateAudioState();
-
-            if (
-                GameAudioSettings.IsSoundEnabled
-                && GameAudioSettings.IsMusicEnabled
-                && !audioSource.isPlaying
-            )
-            {
-                audioSource.Play();
-            }
+            if (audioSource != null) UpdateAudioState();
         }
     }
 }

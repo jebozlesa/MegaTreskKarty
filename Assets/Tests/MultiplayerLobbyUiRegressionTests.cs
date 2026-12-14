@@ -174,24 +174,52 @@ public class MultiplayerLobbyUiRegressionTests
     }
 
     [Test]
-    public void WaitingRenewalRequiresCurrentRoomLifecycleAndOriginalDeadline()
+    public void WaitingRenewalRequiresCurrentRoomLifecycleAndCanContinuePastOneMinute()
     {
         Component lobby = CreateWaitingLobby();
-        Assert.IsTrue((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7));
+        Assert.IsTrue((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7));
         foreach (string state in new[] { "Cancelling", "Error", "Starting", "Idle", "Reconciling" })
         {
             SetLobbyState(lobby, state);
-            Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7), state);
+            Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7), state);
         }
         SetLobbyState(lobby, "Waiting");
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 1, "WAIT", 7));
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 6));
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "OTHER", 7));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 1, "WAIT", 7));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 6));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "OTHER", 7));
         SetPrivateField(lobby, "applicationPaused", true);
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7));
         SetPrivateField(lobby, "applicationPaused", false);
-        SetPrivateField(lobby, "waitingDeadline", Time.realtimeSinceStartup - 1f);
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7));
+        SetPrivateField(lobby, "waitingStartedAt", Time.realtimeSinceStartupAsDouble - 65);
+        Assert.IsTrue((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7));
+        Assert.IsTrue((bool)InvokePrivate(lobby, "ApplyWaitingHeartbeatResponse",
+            "{\"success\":true,\"roomCode\":\"WAIT\"}", 2, "WAIT", 7));
+        Assert.AreEqual("WAIT", PlayerPrefs.GetString("RoomCode"));
+    }
+
+    [Test]
+    public void WaitingTimerCountsPastOneMinuteAndHidesWhenWaitingStops()
+    {
+        Component lobby = CreateWaitingLobby();
+        GameObject panel = new GameObject("Waiting time", typeof(RectTransform));
+        createdObjects.Add(panel);
+        var label = panel.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true));
+        SetPrivateField(lobby, "waitingTimerPanel", panel);
+        SetPrivateField(lobby, "waitingTimerText", label);
+        SetPrivateField(lobby, "waitingStartedAt", Time.realtimeSinceStartupAsDouble - 65.25);
+        Type stateType = ReadPrivateField(lobby, "matchmakingState").GetType();
+
+        InvokePrivate(lobby, "SetBusy", Enum.Parse(stateType, "Waiting"), true);
+        Assert.IsTrue(panel.activeSelf);
+        Assert.AreEqual("01:05", ReadTextProperty(label));
+        SetPrivateField(lobby, "waitingStartedAt", Time.realtimeSinceStartupAsDouble - 66.25);
+        InvokePrivate(lobby, "Update");
+        Assert.AreEqual("01:06", ReadTextProperty(label));
+
+        InvokePrivate(lobby, "OnApplicationPause", true);
+        Assert.IsFalse(panel.activeSelf);
+        InvokePrivate(lobby, "SetBusy", Enum.Parse(stateType, "Cancelling"), false);
+        Assert.IsFalse(panel.activeSelf);
     }
 
     [Test]
@@ -211,7 +239,7 @@ public class MultiplayerLobbyUiRegressionTests
         Assert.IsFalse((bool)InvokePrivate(lobby, "ApplyWaitingHeartbeatResponse", null, 2, "WAIT", 7));
         Assert.AreEqual("Error", ReadPrivateField(lobby, "matchmakingState").ToString());
         Assert.AreEqual("WAIT", PlayerPrefs.GetString("RoomCode"));
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7));
     }
 
     [Test]
@@ -252,28 +280,29 @@ public class MultiplayerLobbyUiRegressionTests
     }
 
     [Test]
-    public void ApplicationPauseInvalidatesWaitingCallbacksWithoutResettingSearchDeadline()
+    public void ApplicationPauseInvalidatesWaitingCallbacksWithoutResettingSearchStart()
     {
         Component lobby = CreateWaitingLobby();
-        object deadline = ReadPrivateField(lobby, "waitingDeadline");
+        object startedAt = ReadPrivateField(lobby, "waitingStartedAt");
         InvokePrivate(lobby, "OnApplicationPause", true);
-        Assert.AreEqual(deadline, ReadPrivateField(lobby, "waitingDeadline"));
+        Assert.AreEqual(startedAt, ReadPrivateField(lobby, "waitingStartedAt"));
         Assert.IsTrue((bool)ReadPrivateField(lobby, "waitingResumeRequired"));
-        Assert.IsFalse((bool)InvokePrivate(lobby, "CanRenewWaitingPresence", 2, "WAIT", 7));
+        Assert.IsFalse((bool)InvokePrivate(lobby, "OwnsWaitingPresence", 2, "WAIT", 7));
         Assert.AreEqual("WAIT", PlayerPrefs.GetString("RoomCode"));
     }
 
     [Test]
-    public void ResumeWaitingUsesExistingDeadlineAndExactCanonicalRoom()
+    public void ResumeWaitingKeepsSearchStartAndExactCanonicalRoom()
     {
         Component lobby = CreateWaitingLobby();
-        object deadline = ReadPrivateField(lobby, "waitingDeadline");
+        SetPrivateField(lobby, "waitingStartedAt", Time.realtimeSinceStartupAsDouble - 65);
+        object startedAt = ReadPrivateField(lobby, "waitingStartedAt");
         SetLobbyState(lobby, "Reconciling");
         SetPrivateField(lobby, "waitingResumeRequired", true);
         string response = "{\"success\":true,\"matchState\":{\"roomCode\":\"WAIT\",\"viewerPlayerId\":\"p1\",\"status\":\"waiting\",\"phase\":\"waiting_for_players\",\"playersCount\":1,\"seats\":[{\"playerId\":\"p1\"}]}}";
         InvokePrivate(lobby, "ApplyWaitingResumeResponse", response, "WAIT", 2);
         Assert.AreEqual("Waiting", ReadPrivateField(lobby, "matchmakingState").ToString());
-        Assert.AreEqual(deadline, ReadPrivateField(lobby, "waitingDeadline"));
+        Assert.AreEqual(startedAt, ReadPrivateField(lobby, "waitingStartedAt"));
         Assert.IsFalse((bool)ReadPrivateField(lobby, "waitingResumeRequired"));
     }
 
@@ -298,12 +327,13 @@ public class MultiplayerLobbyUiRegressionTests
     {
         Component lobby = CreateWaitingLobby();
         SetPrivateField(lobby, "applicationPaused", true);
+        double before = Time.realtimeSinceStartupAsDouble;
         InvokePrivate(lobby, "BeginWaiting", true);
         Assert.AreEqual("Waiting", ReadPrivateField(lobby, "matchmakingState").ToString());
         Assert.IsTrue((bool)ReadPrivateField(lobby, "waitingResumeRequired"));
         Assert.IsNull(ReadPrivateField(lobby, "waitForOpponentCoroutine"));
         Assert.IsNull(ReadPrivateField(lobby, "waitingHeartbeatCoroutine"));
-        Assert.That((float)ReadPrivateField(lobby, "waitingDeadline"), Is.InRange(Time.realtimeSinceStartup + 59f, Time.realtimeSinceStartup + 60f));
+        Assert.That((double)ReadPrivateField(lobby, "waitingStartedAt"), Is.InRange(before, Time.realtimeSinceStartupAsDouble));
     }
 
     [Test]
@@ -326,7 +356,7 @@ public class MultiplayerLobbyUiRegressionTests
         SetPrivateField(lobby, "ownedRoomCode", "WAIT");
         SetPrivateField(lobby, "matchmakingRequestVersion", 2);
         SetPrivateField(lobby, "waitingPresenceVersion", 7);
-        SetPrivateField(lobby, "waitingDeadline", Time.realtimeSinceStartup + 60f);
+        SetPrivateField(lobby, "waitingStartedAt", Time.realtimeSinceStartupAsDouble);
         SetLobbyState(lobby, "Waiting");
         PlayerPrefs.SetString("RoomCode", "WAIT");
         return lobby;

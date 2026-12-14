@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Attack ID 36: Guerilla
-/// Standard target damage uses BattleValuePlayback; ATT debuff remains in shared timeline stat playback.
+/// Target damage uses BattleValuePlayback; ATT and DEF debuffs use shared timeline stat playback.
 /// </summary>
 public class Attack36Handler
 {

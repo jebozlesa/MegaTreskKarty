@@ -203,25 +203,8 @@ public class Kard : MonoBehaviour, IAttackCount//, IPointerClickHandler
     Sprite iconSprite = Resources.Load<Sprite>("Game/EffectIcons/" + effectName);
     if (iconSprite == null)
     {
-        string placeholderPath = effectName switch
-        {
-            "Blockade" => "Game/Animations/continentalblocade",
-            _ => null
-        };
-        if (!string.IsNullOrEmpty(placeholderPath))
-        {
-            iconSprite = Resources.Load<Sprite>(placeholderPath);
-            if (iconSprite != null)
-            {
-                Debug.LogWarning($"Ikonka efektu nebola nĂˇjdenĂˇ: {effectName}. PouĹľĂ­vam placeholder sprite z {placeholderPath}.");
-            }
-        }
-
-        if (iconSprite == null)
-        {
-            Debug.LogError("Ikonka efektu nebola nĂˇjdenĂˇ: " + effectName);
-            return;
-        }
+        Debug.LogError("Ikonka efektu nebola nĂˇjdenĂˇ: " + effectName);
+        return;
     }
 
     // Vytvorenie unikĂˇtneho nĂˇzvu pre ikonku

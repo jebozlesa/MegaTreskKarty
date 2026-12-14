@@ -20,9 +20,16 @@ public class Attack51Handler
         yield return showDialog($"{attacker.cardName} is depressed");
 
         bool depressionApplied = effectsApplied != null && effectsApplied.Exists(e => e["type"].ToString() == "13");
-        bool artStarted = attackResult == "depressed_inspired" || attackResult == "inspired";
+        bool targetAsleep = attackResult == "target-asleep" || attackResult == "target-asleep-inspired";
+        bool artStarted = attackResult == "depressed_inspired" || attackResult == "inspired"
+            || attackResult == "target-asleep-inspired";
 
-        if (depressionApplied)
+        if (targetAsleep)
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+        }
+        else if (depressionApplied)
         {
             yield return animations.PlayDepressionStartAnimation(defender.transform);
             yield return showDialog($"{defender.cardName} feels bad for enemy");

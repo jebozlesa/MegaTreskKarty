@@ -66,7 +66,7 @@ public class RoyalRumbleShellController : MonoBehaviour
     private bool isBusy;
     private bool hasStartedRun;
     private bool isShuttingDown;
-    private string lastAutoSubmittedPendingKey;
+    private (string SessionId, int BattleCount)? lastAutoSubmittedRound;
     private SharedAttackSelectionFlow attackSelectionFlow;
     private readonly CardProgressionPlayback cardProgressionPlayback = new CardProgressionPlayback();
     private readonly List<Kard> renderedPlayerHandCards = new List<Kard>();
@@ -419,7 +419,6 @@ public class RoyalRumbleShellController : MonoBehaviour
             currentSession = envelope.session;
             SyncRoyalRumbleRecordDisplay(null, "select_card");
             renderedPlayerHandCards.Remove(card);
-            lastAutoSubmittedPendingKey = null;
             LogVerboseWarning(
                 $"[RoyalRumbleShellController] Fighter selected via drag: cardId={card.cardId}, name={card.cardName}, hp={card.health}/{card.maxHealth}, "
                     + $"attacks=[{card.attack1},{card.attack2},{card.attack3},{card.attack4}]"
@@ -807,34 +806,23 @@ public class RoyalRumbleShellController : MonoBehaviour
 
     private void SubmitSelectedAttack(SelectedAttackData attackData)
     {
-        if (attackData == null || attackData.attackType <= 0 || isBusy || currentSession == null)
+        if (attackData == null || attackData.attackType <= 0 || isBusy || currentSession?.status != "awaiting_attack")
         {
             return;
         }
 
         PendingOngoingActionTurnData pendingAction = GetPendingOngoingAction();
-        string pendingKey = BuildPendingActionKey(ActivePlayerCardId, pendingAction);
-        if (pendingAction != null)
+        string sessionId = currentSession.sessionId;
+        int battleCount = currentSession.progress?.battleCount ?? 0;
+        if (pendingAction != null
+            && lastAutoSubmittedRound is { } submitted
+            && submitted.SessionId == sessionId
+            && submitted.BattleCount >= battleCount)
         {
-            if (
-                !string.IsNullOrWhiteSpace(pendingKey)
-                && string.Equals(lastAutoSubmittedPendingKey, pendingKey, StringComparison.Ordinal)
-            )
-            {
-                LogVerboseWarning(
-                    $"[RoyalRumbleShellController] Ignored duplicate ongoing auto-submit for key={pendingKey}"
-                );
-                return;
-            }
-
-            lastAutoSubmittedPendingKey = pendingKey;
             LogVerboseWarning(
-                $"[RoyalRumbleShellController] Auto-submitting ongoing action: {DescribePendingAction(pendingAction)}, key={pendingKey}"
+                $"[RoyalRumbleShellController] Ignored duplicate ongoing auto-submit: session={sessionId}, battle={battleCount}"
             );
-        }
-        else
-        {
-            lastAutoSubmittedPendingKey = null;
+            return;
         }
 
         if (tutorialController != null && tutorialController.IsActive)
@@ -851,6 +839,14 @@ public class RoyalRumbleShellController : MonoBehaviour
             {
                 return;
             }
+        }
+
+        if (pendingAction != null)
+        {
+            lastAutoSubmittedRound = (sessionId, battleCount);
+            LogVerboseWarning(
+                $"[RoyalRumbleShellController] Auto-submitting ongoing action: {DescribePendingAction(pendingAction)}, session={sessionId}, battle={battleCount}"
+            );
         }
 
         LogVerboseWarning(
@@ -988,20 +984,6 @@ public class RoyalRumbleShellController : MonoBehaviour
         LogVerboseWarning(
             $"[RoyalRumbleShellController] Battle summary: {DescribeBattleSummary(envelope.battleResult, previousPlayerSelectedCardId)}"
         );
-
-        string nextPendingKey = BuildPendingActionKey(ActivePlayerCardId, pendingAfter);
-        if (pendingAfter == null)
-        {
-            lastAutoSubmittedPendingKey = null;
-        }
-        else if (
-            !string.Equals(nextPendingKey, lastAutoSubmittedPendingKey, StringComparison.Ordinal)
-        )
-        {
-            LogVerboseWarning(
-                $"[RoyalRumbleShellController] Ongoing action state advanced. previousKey={lastAutoSubmittedPendingKey ?? "none"}, nextKey={nextPendingKey}"
-            );
-        }
 
         RefreshPostBattleView(envelope, previousPlayerSelectedCardId, previousEnemySelectedCardId);
         yield return StartCoroutine(
@@ -1263,11 +1245,6 @@ public class RoyalRumbleShellController : MonoBehaviour
         string previousEnemySelectedCardId
     )
     {
-        if (envelope?.runEnded == true || envelope?.playerNeedsReplacement == true)
-        {
-            ClearPendingOngoingState();
-        }
-
         bool needsRebuild = ShouldRebuildViewAfterBattle(
             envelope,
             previousPlayerSelectedCardId,
@@ -1526,29 +1503,28 @@ public class RoyalRumbleShellController : MonoBehaviour
 
         if (envelope.runEnded)
         {
-            ClearPendingOngoingState();
             SetStatus(
                 envelope.runStatus == "won" ? "You won the Royal Rumble!"
                 : envelope.runStatus == "lost" ? "You lost the Royal Rumble!"
-                : "Royal Rumble ended."
+                : "Royal Rumble ended.",
+                Color.black
             );
             return;
         }
 
         if (envelope.playerNeedsReplacement)
         {
-            ClearPendingOngoingState();
-            SetStatus("Choose your next fighter!");
+            SetStatus("Choose your next fighter!", Color.black);
             return;
         }
 
         if (envelope.enemyNeedsReplacement)
         {
-            SetStatus("Enemy sends the next fighter...");
+            SetStatus("Enemy sends the next fighter...", Color.black);
             return;
         }
 
-        SetStatus("Choose attack!");
+        SetStatus("Choose attack!", Color.black);
     }
 
     private void UpdateAttackButtonDisplay(
@@ -1794,11 +1770,6 @@ public class RoyalRumbleShellController : MonoBehaviour
         SetConfirmButtonState(false);
     }
 
-    private void ClearPendingOngoingState()
-    {
-        lastAutoSubmittedPendingKey = null;
-    }
-
     private string GetAttackName(int attackId)
     {
         return attackDescriptions != null
@@ -1843,11 +1814,11 @@ public class RoyalRumbleShellController : MonoBehaviour
             .Where(player => player != null && player.isEnemy == wantEnemy);
     }
 
-    private void SetStatus(string message)
+    private void SetStatus(string message, Color? color = null)
     {
         if (dialogText != null)
         {
-            dialogText.text = message ?? string.Empty;
+            BattleTimelinePlayback.SetDialogText(dialogText, message, color ?? dialogText.color);
         }
     }
 
@@ -1859,19 +1830,6 @@ public class RoyalRumbleShellController : MonoBehaviour
         }
 
         return $"{pendingAction.actionType}/attackId={pendingAction.sourceAttackId}/turns={pendingAction.turnsRemaining}/target={pendingAction.targetCardId}";
-    }
-
-    private static string BuildPendingActionKey(
-        string playerCardId,
-        PendingOngoingActionTurnData pendingAction
-    )
-    {
-        if (pendingAction == null)
-        {
-            return null;
-        }
-
-        return $"{playerCardId ?? string.Empty}|{pendingAction.actionType}|{pendingAction.sourceAttackId}|{pendingAction.turnsRemaining}|{pendingAction.targetCardId ?? string.Empty}";
     }
 
     private static string DescribeCard(SelectedCardData card)

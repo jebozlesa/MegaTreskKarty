@@ -7,6 +7,7 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
     private CanvasGroup canvasGroup;
     private Vector3 originalPosition;
     private Vector3 originalLocalPosition;
+    private int? dragPointerId;
     private FightSystemMultiplayer fightSystem;
     private Kard kard;
     public MultiplayerBoardManager multiplayerBoardManager;
@@ -26,11 +27,12 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        if (!CanDrag())
+        if (dragPointerId.HasValue || !CanDrag())
         {
             return;
         }
 
+        dragPointerId = eventData.pointerId;
         originalPosition = rectTransform.position;
         originalLocalPosition = rectTransform.localPosition;
 
@@ -42,7 +44,7 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
 
     public void OnDrag(PointerEventData eventData)
     {
-        if (!CanDrag())
+        if (dragPointerId != eventData.pointerId || !CanDrag())
         {
             return;
         }
@@ -52,10 +54,12 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
 
     public void OnEndDrag(PointerEventData eventData)
     {
-        if (canvasGroup != null)
+        if (dragPointerId != eventData.pointerId)
         {
-            canvasGroup.blocksRaycasts = true;
+            return;
         }
+
+        ClearDrag();
 
         if (!CanDrag())
         {
@@ -89,6 +93,26 @@ public class MultiplayerCardDrag : MonoBehaviour, IDragHandler, IBeginDragHandle
     public Vector3 GetOriginalLocalPosition()
     {
         return originalLocalPosition;
+    }
+
+    private void OnDisable()
+    {
+        if (!dragPointerId.HasValue)
+        {
+            return;
+        }
+
+        ClearDrag();
+        ResetToOriginalPosition();
+    }
+
+    private void ClearDrag()
+    {
+        dragPointerId = null;
+        if (canvasGroup != null)
+        {
+            canvasGroup.blocksRaycasts = true;
+        }
     }
 
     private bool CanDrag()

@@ -1,8 +1,10 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UI;
 
 public class MultiplayerScoreLimitRegressionTests
@@ -127,6 +129,44 @@ public class MultiplayerScoreLimitRegressionTests
         StringAssert.DoesNotContain("ReturnToMainAfterCompletedPlayback", source);
     }
 
+    [TestCase("p1", false)]
+    [TestCase("p2", false)]
+    [TestCase("p2", true)]
+    public void MatchHeaderShowsTheSameSeatsAndScoreForBothViewers(string viewer, bool reverseSeatList)
+    {
+        var header = CreateMatchHeader(viewer);
+        Invoke(header.Service, "ProcessPlayersInfo", ActiveMatchState(viewer, reverseSeatList));
+
+        Assert.AreEqual("Home", header.LeftName.GetType().GetProperty("text").GetValue(header.LeftName));
+        Assert.AreEqual("Guest", header.RightName.GetType().GetProperty("text").GetValue(header.RightName));
+        AssertIndicatorCount(header.LeftIndicators, 2);
+        AssertIndicatorCount(header.RightIndicators, 1);
+    }
+
+    [UnityTest]
+    public IEnumerator GuestSeesTheHomeWinningPointAfterFinalPlayback()
+    {
+        var header = CreateMatchHeader("p2");
+        yield return null;
+        Invoke(header.Service, "ProcessPlayersInfo", ActiveMatchState("p2", false));
+
+        object completed = CompletedState("score_limit", "p1", "p2", true, "p2");
+        object finalScore = completed.GetType().GetField("score").GetValue(completed);
+        Set(finalScore, "byPlayerId", new Dictionary<string, int> { ["p1"] = 3, ["p2"] = 2 });
+        Invoke(header.Service, "ObserveBattleSnapshot", completed);
+        Assert.IsFalse(IndicatorDead(header.LeftIndicators, 2), "The winning point waits for playback.");
+
+        var steps = Activator.CreateInstance(typeof(List<>).MakeGenericType(RuntimeType("BattleStep")));
+        var playback = (IEnumerator)Invoke(header.Processor, "PlayTimelineAndRefresh", null, null, "guest-card", "home-card", steps);
+        Assert.IsTrue(playback.MoveNext());
+        Assert.IsFalse(IndicatorDead(header.LeftIndicators, 2));
+        yield return playback.Current;
+        Assert.IsFalse(playback.MoveNext(), "The completed match does not start another round.");
+
+        AssertIndicatorCount(header.LeftIndicators, 3);
+        AssertIndicatorCount(header.RightIndicators, 2);
+    }
+
     [Test]
     public void KillCounterRendersServerScoreWithoutOwningMatchResult()
     {
@@ -145,7 +185,7 @@ public class MultiplayerScoreLimitRegressionTests
             ["p1"] = 2,
             ["p2"] = 1,
         });
-        Invoke(manager, "RenderServerScore", score, "p1");
+        Invoke(manager, "RenderServerScore", score, "p1", "p2");
 
         Assert.AreEqual(2, manager.GetType().GetProperty("PlayerKillCount").GetValue(manager));
         Assert.AreEqual(1, manager.GetType().GetProperty("EnemyKillCount").GetValue(manager));
@@ -172,6 +212,65 @@ public class MultiplayerScoreLimitRegressionTests
         return indicators;
     }
 
+    private (Component Service, Component Processor, Component LeftName, Component RightName,
+        Array LeftIndicators, Array RightIndicators) CreateMatchHeader(string viewer)
+    {
+        Component service = root.AddComponent(RuntimeType("MultiplayerService"));
+        Component fight = root.AddComponent(RuntimeType("FightSystemMultiplayer"));
+        Component processor = root.AddComponent(RuntimeType("BattleResultProcessor"));
+        Component manager = root.AddComponent(RuntimeType("MultiplayerKillCounterManager"));
+        ((Behaviour)fight).enabled = false;
+        ((Behaviour)processor).enabled = false;
+        Set(service, "roomCode", "ROOM");
+        Set(service, "myPlayerId", viewer);
+        Set(service, "fightSystem", fight);
+        Set(fight, "multiplayerService", service);
+        Set(fight, "battleResultProcessor", processor);
+        Set(processor, "fightSystem", fight);
+        Set(processor, "multiplayerService", service);
+        Set(processor, "killCounterManager", manager);
+        PlayerPrefs.SetString("RoomCode", "ROOM");
+
+        Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
+        var leftLabel = new GameObject("LeftName", typeof(RectTransform));
+        var rightLabel = new GameObject("RightName", typeof(RectTransform));
+        leftLabel.transform.SetParent(root.transform);
+        rightLabel.transform.SetParent(root.transform);
+        Component leftName = leftLabel.AddComponent(textType);
+        Component rightName = rightLabel.AddComponent(textType);
+        Set(service, "playerNameText", leftName);
+        Set(service, "enemyNameText", rightName);
+
+        Array leftIndicators = CreateIndicators("Left");
+        Array rightIndicators = CreateIndicators("Right");
+        Set(manager, "playerKillIndicators", leftIndicators);
+        Set(manager, "enemyKillIndicators", rightIndicators);
+        root.SetActive(true);
+        return (service, processor, leftName, rightName, leftIndicators, rightIndicators);
+    }
+
+    private static object ActiveMatchState(string viewer, bool reverseSeatList)
+    {
+        const string home = "{\"seat\":\"player1\",\"playerId\":\"p1\",\"username\":\"Home\"}";
+        const string guest = "{\"seat\":\"player2\",\"playerId\":\"p2\",\"username\":\"Guest\"}";
+        string seats = reverseSeatList ? guest + "," + home : home + "," + guest;
+        return RuntimeType("BattleContractMapper").GetMethod("ParseMatchStateResult", BindingFlags.Static | BindingFlags.Public)
+            .Invoke(null, new object[]
+            {
+                "{\"success\":true,\"matchState\":{\"roomCode\":\"ROOM\",\"viewerPlayerId\":\"" + viewer + "\"," +
+                "\"status\":\"active\",\"phase\":\"waiting_for_attacks\",\"seats\":[" + seats + "]," +
+                "\"score\":{\"version\":1,\"target\":3,\"byPlayerId\":{\"p2\":1,\"p1\":2}}}}"
+            });
+    }
+
+    private static void AssertIndicatorCount(Array indicators, int count)
+    {
+        for (int index = 0; index < indicators.Length; index++)
+        {
+            Assert.AreEqual(index < count, IndicatorDead(indicators, index), $"Indicator {index} for score {count}");
+        }
+    }
+
     private static bool IndicatorDead(Array indicators, int index)
     {
         object indicator = indicators.GetValue(index);
@@ -187,10 +286,11 @@ public class MultiplayerScoreLimitRegressionTests
         string reason,
         string winner,
         string loser,
-        bool hasLastResult = false)
+        bool hasLastResult = false,
+        string viewer = "p1")
     {
         return JsonUtility.FromJson(
-            "{\"schemaVersion\":2,\"roomCode\":\"ROOM\",\"viewerPlayerId\":\"p1\"," +
+            "{\"schemaVersion\":2,\"roomCode\":\"ROOM\",\"viewerPlayerId\":\"" + viewer + "\"," +
             "\"status\":\"completed\",\"phase\":\"completed\",\"playersCount\":2," +
             "\"battle\":{\"hasLastResult\":" + (hasLastResult ? "true" : "false") + "}," +
             "\"score\":{\"version\":1,\"target\":3,\"byPlayerId\":{\"p1\":3,\"p2\":2}}," +

@@ -26,6 +26,13 @@ public class Attack11Handler
         
         // Play Scientific Lecture animation on attacker
         yield return animations.PlayScientificLectureAnimation(attacker.transform);
+
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
         
         // [OK] If attackResult is null/empty, attacker was blocked BEFORE executing attack
         // (e.g. defender has Sleep/Asceticism) -> Show "no effect" after lecture animation

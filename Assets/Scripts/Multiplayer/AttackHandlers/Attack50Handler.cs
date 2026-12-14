@@ -1,7 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 /// <summary>
-/// Attack ID 50: Continental Blockade
+/// Attack ID 50: Naval Blockade
 /// Applies Blockade through the standard effectsApplied flow; shared battle playback owns the ongoing damage/stat/block steps.
 /// </summary>
 public class Attack50Handler
@@ -14,7 +14,7 @@ public class Attack50Handler
         List<Dictionary<string, object>> effectsApplied = null,
         string attackResult = null)
     {
-        yield return showDialog($"{attacker.cardName} uses Continental Blockade");
+        yield return showDialog($"{attacker.cardName} uses Naval Blockade");
         yield return animations.PlayContinentalBlockadeAnimation(attacker.transform, defender.transform);
         bool blockadeApplied = effectsApplied != null && effectsApplied.Exists(e => e["type"].ToString() == "12");
         if (blockadeApplied)

@@ -3,11 +3,17 @@ using UnityEngine.SceneManagement;
 
 public static class SceneLoadingOverlay
 {
+    public const string WaitMessage = "WAIT...";
     private static bool warnedMissingOverlay;
 
     public static void Show()
     {
-        SetVisible(true);
+        ShowWithMessage(WaitMessage);
+    }
+
+    public static void ShowWithMessage(string message)
+    {
+        SetVisible(true, message);
     }
 
     public static void Hide()
@@ -26,7 +32,7 @@ public static class SceneLoadingOverlay
         overlay.SetMessage(message);
     }
 
-    private static void SetVisible(bool isVisible)
+    private static void SetVisible(bool isVisible, string message = null)
     {
         LoadingOverlayView overlay = FindOverlayViewInActiveScene();
         if (overlay == null)
@@ -43,6 +49,10 @@ public static class SceneLoadingOverlay
         }
 
         warnedMissingOverlay = false;
+        if (isVisible)
+        {
+            overlay.SetMessage(message);
+        }
         overlay.SetVisible(isVisible);
     }
 

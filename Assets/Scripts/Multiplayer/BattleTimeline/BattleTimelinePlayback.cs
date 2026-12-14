@@ -28,6 +28,9 @@ public sealed class BattleTimelinePlaybackContext
 
 public static class BattleTimelinePlayback
 {
+    private const int CarHitAttackId = 7;
+    private const int ExperimentAttackId = 41;
+
     public static IEnumerator Play(BattleTimelinePlaybackContext context, List<BattleStep> steps)
     {
         if (context == null || steps == null)
@@ -36,6 +39,7 @@ public static class BattleTimelinePlayback
         }
 
         int executedAttacks = 0;
+        int selfDamagePlayedWithAttackIndex = -1;
 
         for (int i = 0; i < steps.Count; i++)
         {
@@ -67,14 +71,19 @@ public static class BattleTimelinePlayback
                         yield return new WaitForSeconds(context.InterAttackDelaySeconds);
                     }
 
-                    if (context.DialogText != null)
-                    {
-                        context.DialogText.color = isPlayerActor ? Color.blue : Color.red;
-                    }
-
                     if (string.Equals(step.Source, "confusion", StringComparison.OrdinalIgnoreCase))
                     {
                         Debug.LogWarning($"[CONFUSION] Random attack playback: card={actor.cardId}, attackId={step.AttackId}");
+                    }
+
+                    int attackerSelfDamage = 0;
+                    if (step.AttackId == CarHitAttackId || step.AttackId == ExperimentAttackId)
+                    {
+                        selfDamagePlayedWithAttackIndex = FindAttackSelfDamageStep(steps, i, step.ActorCardId);
+                        if (selfDamagePlayedWithAttackIndex >= 0)
+                        {
+                            attackerSelfDamage = steps[selfDamagePlayedWithAttackIndex].Amount;
+                        }
                     }
 
                     yield return ExecuteAttackAnimation(
@@ -85,6 +94,7 @@ public static class BattleTimelinePlayback
                         GetAttackDamageFromTimeline(steps, i, step.ActorCardId, step.TargetCardId),
                         GetAttackHealFromTimeline(steps, i, step.ActorCardId),
                         isPlayerActor,
+                        attackerSelfDamage,
                         step.EffectsApplied,
                         step.AttackResult,
                         step.AttackerEffectsApplied
@@ -112,7 +122,7 @@ public static class BattleTimelinePlayback
                     break;
 
                 case BattleStepType.SelfDamage:
-                    if (actor != null && step.Amount > 0)
+                    if (i != selfDamagePlayedWithAttackIndex && actor != null && step.Amount > 0)
                     {
                         yield return PlaySelfDamageAnimation(context, actor, step.Amount, isPlayerActor);
                     }
@@ -128,10 +138,11 @@ public static class BattleTimelinePlayback
                 case BattleStepType.EffectApplied:
                     if (target != null)
                     {
+                        Color applicationColor = GetDialogColor(context, step.ActorCardId);
                         yield return AttackRegistry.PlayEffectApplication(
                             step.AttackId, target, step.EffectType,
                             context.AttackComponent != null ? context.AttackComponent.attackAnimations : null,
-                            message => ShowDialog(context, message));
+                            message => ShowDialog(context, message, applicationColor));
                         var effectData = new Dictionary<string, object>
                         {
                             { "type", step.EffectType },
@@ -152,13 +163,15 @@ public static class BattleTimelinePlayback
                         yield return RemoveEndedEffectIcon(context, target, step.EffectType);
                         if (step.EffectType == 4 && step.RemovalReason == "recovered")
                         {
-                            yield return ShowDialog(context, $"{target.cardName}'s irradiation is gone");
+                            yield return ShowDialog(context, $"{target.cardName}'s irradiation is gone",
+                                GetDialogColor(context, step.ActorCardId));
                             yield return new WaitForSeconds(context.TickDelaySeconds);
                             break;
                         }
                         if (step.EffectType == 7)
                         {
-                            yield return ShowDialog(context, $"{target.cardName} is starving no more");
+                            yield return ShowDialog(context, $"{target.cardName} is starving no more",
+                                GetDialogColor(context, step.ActorCardId));
                         }
                         yield return new WaitForSeconds(0.2f);
                     }
@@ -180,7 +193,7 @@ public static class BattleTimelinePlayback
 
                         if (!string.IsNullOrEmpty(step.Note))
                         {
-                            yield return ShowDialog(context, step.Note);
+                            yield return ShowDialog(context, step.Note, GetDialogColor(context, step.ActorCardId));
                         }
 
                         LogEffectTickAnimation("finish", "SatelliteTick", context, step, actor, step.Amount, animations);
@@ -206,7 +219,7 @@ public static class BattleTimelinePlayback
                 case BattleStepType.OngoingActionCancelled:
                     if (!string.IsNullOrEmpty(step.Note))
                     {
-                        yield return ShowDialog(context, step.Note);
+                        yield return ShowDialog(context, step.Note, GetDialogColor(context, step.ActorCardId));
                     }
                     break;
 
@@ -253,7 +266,7 @@ public static class BattleTimelinePlayback
 
                         if (!string.IsNullOrEmpty(step.Note))
                         {
-                            yield return ShowDialog(context, step.Note);
+                            yield return ShowDialog(context, step.Note, GetDialogColor(context, target.cardId));
                         }
                     }
                     break;
@@ -264,14 +277,9 @@ public static class BattleTimelinePlayback
             }
         }
 
-        if (context.DialogText != null)
-        {
-            context.DialogText.color = Color.black;
-        }
-
         if (!string.IsNullOrEmpty(context.CompletionDialog))
         {
-            yield return ShowDialog(context, context.CompletionDialog);
+            yield return ShowDialog(context, context.CompletionDialog, Color.black);
         }
 
         if (context.ResetCardsAfterPlayback)
@@ -293,22 +301,24 @@ public static class BattleTimelinePlayback
         int damage,
         int healAmount,
         bool isPlayerAttack,
+        int attackerSelfDamage,
         List<Dictionary<string, object>> effectsApplied,
         string attackResult,
         List<Dictionary<string, object>> attackerEffects)
     {
+        Color attackColor = GetDialogColor(context, attacker.cardId);
         var attackContext = new AttackExecutionContext(
             attacker,
             defender,
             damage,
             healAmount,
             isPlayerAttack,
-            0,
+            attackerSelfDamage,
             context.AttackComponent != null ? context.AttackComponent.attackAnimations : null,
             context.CardAnimator,
             context.PlayerLifeBar,
             context.EnemyLifeBar,
-            message => ShowDialog(context, message),
+            message => ShowDialog(context, message, attackColor),
             effectsApplied,
             attackResult,
             attackerEffects
@@ -319,42 +329,43 @@ public static class BattleTimelinePlayback
 
     private static IEnumerator PlayBlockAnimation(BattleTimelinePlaybackContext context, Kard card, int? blockedBy)
     {
+        Color dialogColor = GetDialogColor(context, card.cardId);
         AttackAnimations animations = context.AttackComponent?.attackAnimations;
         if (animations == null)
         {
-            yield return ShowDialog(context, $"{card.cardName} cannot attack!");
+            yield return ShowDialog(context, $"{card.cardName} cannot attack!", dialogColor);
             yield break;
         }
 
         switch (blockedBy)
         {
             case 2:
-                yield return ShowDialog(context, $"{card.cardName} practizes asceticism...");
+                yield return ShowDialog(context, $"{card.cardName} practizes asceticism...", dialogColor);
                 break;
 
             case 3:
             case 27:
                 yield return animations.PlaySleepAnimation(card.transform);
-                yield return ShowDialog(context, $"{card.cardName} is sleeping...");
+                yield return ShowDialog(context, $"{card.cardName} is sleeping...", dialogColor);
                 break;
 
             case 8:
                 yield return animations.PlayElectricityAnimation(card.transform);
-                yield return ShowDialog(context, $"{card.cardName} cannot move");
+                yield return ShowDialog(context, $"{card.cardName} cannot move", dialogColor);
                 break;
 
             case 9:
                 yield return animations.PlayTetherAnimation(card.transform);
-                yield return ShowDialog(context, $"{card.cardName} is locked");
+                yield return ShowDialog(context, $"{card.cardName} is locked", dialogColor);
                 break;
 
             case 12:
                 yield return animations.PlayBlocadeWaitAnimation(card.transform);
-                yield return ShowDialog(context, "The blockade holds strong");
+                yield return ShowDialog(context, "The blockade holds strong", dialogColor);
                 break;
 
             default:
-                yield return ShowDialog(context, $"{card.cardName} cannot attack!");
+                yield return ShowDialog(context, $"{card.cardName} cannot attack!", dialogColor);
                 break;
         }
     }
@@ -374,7 +385,7 @@ public static class BattleTimelinePlayback
             context.EnemyLifeBar
         );
 
-        yield return ShowDialog(context, $"{card.cardName} suffers -{damage} HP!");
+        yield return ShowDialog(context, $"{card.cardName} is hurt!", GetDialogColor(context, card.cardId));
     }
 
     private static IEnumerator PlayBurnAnimation(BattleTimelinePlaybackContext context, Kard card, int damage, bool isPlayerCard)
@@ -399,7 +410,7 @@ public static class BattleTimelinePlayback
             context.EnemyLifeBar
         );
 
-        yield return ShowDialog(context, $"{card.cardName} is on fire! -{damage} HP");
+        yield return ShowDialog(context, $"{card.cardName} is on fire!", GetDialogColor(context, card.cardId));
         LogEffectTickAnimation("finish", "BurnTick", context, null, card, damage, animations);
     }
 
@@ -425,7 +436,7 @@ public static class BattleTimelinePlayback
             context.EnemyLifeBar
         );
 
-        yield return ShowDialog(context, $"{card.cardName} is bleeding! -{damage} HP");
+        yield return ShowDialog(context, $"{card.cardName} is bleeding!", GetDialogColor(context, card.cardId));
         LogEffectTickAnimation("finish", "BleedTick", context, null, card, damage, animations);
     }
 
@@ -458,7 +469,7 @@ public static class BattleTimelinePlayback
             context.EnemyLifeBar
         );
 
-        yield return ShowDialog(context, $"{card.cardName} is irradiated");
+        yield return ShowDialog(context, $"{card.cardName} is irradiated", GetDialogColor(context, card.cardId));
         LogEffectTickAnimation("finish", "ExposureTick", context, null, card, damage, animations);
     }
 
@@ -485,7 +496,7 @@ public static class BattleTimelinePlayback
             context.EnemyLifeBar
         );
 
-        yield return ShowDialog(context, $"{card.cardName} is poisoned! -{damage} HP");
+        yield return ShowDialog(context, $"{card.cardName} is poisoned!", GetDialogColor(context, card.cardId));
         LogEffectTickAnimation("finish", "PoisonTick", context, null, card, damage, animations);
     }
 
@@ -530,7 +541,7 @@ public static class BattleTimelinePlayback
             );
         }
 
-        yield return ShowDialog(context, $"{card.cardName} is confused. Screw the plan!", card.cardId == context.PlayerCardId);
+        yield return ShowDialog(context, $"{card.cardName} is confused. Screw the plan!", GetDialogColor(context, card.cardId));
     }
 
     private static void LogEffectTickAnimation(
@@ -624,7 +635,7 @@ public static class BattleTimelinePlayback
 
         if (!string.IsNullOrEmpty(step.Note))
         {
-            yield return ShowDialog(context, step.Note);
+            yield return ShowDialog(context, step.Note, GetDialogColor(context, step.ActorCardId));
         }
     }
 
@@ -636,6 +647,7 @@ public static class BattleTimelinePlayback
     {
         AttackAnimations animations = context.AttackComponent?.attackAnimations;
         string actionType = step.ActionType ?? string.Empty;
+        Color dialogColor = GetDialogColor(context, step.ActorCardId);
 
         if (string.Equals(actionType, "siege", StringComparison.OrdinalIgnoreCase))
         {
@@ -656,16 +668,24 @@ public static class BattleTimelinePlayback
             if (animations != null && actor != null)
             {
                 yield return animations.PlayArtInspirationEndAnimation(actor.transform);
-                yield return ShowDialog(context, $"{actor.cardName} finished his creation");
+                yield return ShowDialog(context, $"{actor.cardName} finished his creation", dialogColor);
             }
 
+            bool targetAsleep = step.AttackResult == "target-asleep";
             if (animations != null && target != null)
             {
-                yield return animations.PlayArtInspirationEndEnemyAnimation(target.transform);
-                yield return ShowDialog(context, $"{target.cardName} is impressed by masterpiece");
+                if (targetAsleep)
+                {
+                    yield return animations.PlayAnimationNotEffective(target.transform);
+                }
+                else
+                {
+                    yield return animations.PlayArtInspirationEndEnemyAnimation(target.transform);
+                    yield return ShowDialog(context, $"{target.cardName} is impressed by masterpiece", dialogColor);
+                }
             }
 
-            if (animations != null && actor != null && target != null)
+            if (animations != null && actor != null && target != null && !targetAsleep)
             {
                 yield return animations.PlayArtInspirationEndAttackAnimation(actor.transform, target.transform);
             }
@@ -702,7 +722,7 @@ public static class BattleTimelinePlayback
 
         if (!string.IsNullOrEmpty(step.Note))
         {
-            yield return ShowDialog(context, step.Note);
+            yield return ShowDialog(context, step.Note, dialogColor);
         }
     }
 
@@ -838,14 +858,61 @@ public static class BattleTimelinePlayback
         return 0;
     }
 
-    private static IEnumerator ShowDialog(BattleTimelinePlaybackContext context, string message, bool? isPlayerActor = null)
+    private static int FindAttackSelfDamageStep(List<BattleStep> steps, int attackIndex, string attackerCardId)
     {
-        if (context.DialogText != null)
+        for (int i = attackIndex + 1; i < steps.Count; i++)
         {
-            if (isPlayerActor.HasValue)
-                context.DialogText.color = isPlayerActor.Value ? Color.blue : Color.red;
-            context.DialogText.text = message ?? string.Empty;
+            BattleStep next = steps[i];
+            if (next == null)
+            {
+                continue;
+            }
+
+            if (next.Type == BattleStepType.Attack || next.Type == BattleStepType.Death)
+            {
+                break;
+            }
+
+            if (
+                next.Type == BattleStepType.SelfDamage
+                && next.Amount > 0
+                && string.Equals(next.ActorCardId, attackerCardId, StringComparison.Ordinal)
+                && string.Equals(next.TargetCardId, attackerCardId, StringComparison.Ordinal)
+                && string.Equals(next.Source, "attack", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return i;
+            }
         }
+
+        return -1;
+    }
+
+    private static Color GetDialogColor(BattleTimelinePlaybackContext context, string cardId)
+    {
+        if (!string.IsNullOrEmpty(cardId))
+        {
+            if (cardId == context.PlayerCardId)
+                return Color.blue;
+            if (cardId == context.EnemyCardId)
+                return Color.red;
+        }
+
+        return Color.black;
+    }
+
+    internal static void SetDialogText(TMP_Text dialogText, string message, Color color)
+    {
+        if (dialogText != null)
+        {
+            dialogText.text = message ?? string.Empty;
+            dialogText.color = color;
+        }
+    }
+
+    private static IEnumerator ShowDialog(BattleTimelinePlaybackContext context, string message, Color color)
+    {
+        SetDialogText(context.DialogText, message, color);
 
         if (context.DialogDelaySeconds > 0f)
         {

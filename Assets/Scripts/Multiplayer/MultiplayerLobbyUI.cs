@@ -21,12 +21,17 @@ public class MultiplayerLobbyUI : MonoBehaviour
     [SerializeField] private ConfirmDialogController mpDeckUnavailableDialog;
     [SerializeField] private ConfirmDialogController entryCheckUnavailableDialog;
 
+    [Header("Matchmaking Timer")]
+    [SerializeField] private GameObject waitingTimerPanel;
+    [SerializeField] private TMP_Text waitingTimerText;
+
     private string playerId;
     private string ownedRoomCode;
     private Coroutine waitForOpponentCoroutine;
     private Coroutine waitingHeartbeatCoroutine;
     private const float WaitingHeartbeatInterval = 5f;
-    private float waitingDeadline;
+    private double waitingStartedAt;
+    private int displayedWaitingSeconds = -1;
     private int waitingPresenceVersion;
     private bool applicationPaused;
     private bool waitingResumeRequired;
@@ -59,6 +64,22 @@ public class MultiplayerLobbyUI : MonoBehaviour
         matchmakingRequestVersion++;
         if (joinButton != null) joinButton.onClick.RemoveListener(OnJoinClicked);
         StopWaiting();
+    }
+
+    private void Update()
+    {
+        if (waitingTimerPanel != null && waitingTimerPanel.activeSelf)
+            RefreshWaitingTimer();
+    }
+
+    private void RefreshWaitingTimer()
+    {
+        if (waitingTimerText == null) return;
+        int elapsedSeconds = (int)System.Math.Max(0, Time.realtimeSinceStartupAsDouble - waitingStartedAt);
+        if (elapsedSeconds == displayedWaitingSeconds) return;
+
+        displayedWaitingSeconds = elapsedSeconds;
+        waitingTimerText.text = $"{elapsedSeconds / 60:00}:{elapsedSeconds % 60:00}";
     }
 
     private void SetJoinButtonText(string text)
@@ -94,7 +115,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         string expectedRoom = ownedRoomCode;
         retryReconciliation = true;
         if (!OnlineActionGate.TryProceed(this)) { SetError("Room reconciliation unavailable"); return; }
-        SetBusy(MatchmakingState.Reconciling, "CONNECTING...", false);
+        SetBusy(MatchmakingState.Reconciling, false);
         StartCoroutine(WatchRequest(version, expectedRoom));
         Debug.LogWarning($"[Lobby] Reconciling room={expectedRoom}, request={version}");
         serverFunctionsManager.GetMatchState(expectedRoom, playerId, result =>
@@ -116,8 +137,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         // Keep cancellation intent when retrying a CONNECT whose response was lost.
         int version = ++matchmakingRequestVersion;
         retryReconciliation = false;
-        SetBusy(cancelRequested ? MatchmakingState.Cancelling : MatchmakingState.Connecting,
-            "CONNECTING...", !cancelRequested);
+        SetBusy(cancelRequested ? MatchmakingState.Cancelling : MatchmakingState.Connecting, !cancelRequested);
         StartCoroutine(WatchRequest(version, null));
         Debug.LogWarning($"[Lobby] CONNECT requested: player={playerId}, request={version}");
         serverFunctionsManager.JoinOrCreateRoom(playerId, PlayerPrefs.GetString("username", playerId), result =>
@@ -165,7 +185,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         if (string.IsNullOrEmpty(ownedRoomCode))
         {
             // CONNECT is still in flight. Its callback must supply the exact room to cancel.
-            SetBusy(MatchmakingState.Cancelling, "CANCELLING...", false);
+            SetBusy(MatchmakingState.Cancelling, false);
             return;
         }
         BeginCancellation();
@@ -180,7 +200,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         int version = ++matchmakingRequestVersion;
         string expectedRoom = ownedRoomCode;
         if (!OnlineActionGate.TryProceed(this)) { SetError("CANCEL unavailable; room retained for retry"); return; }
-        SetBusy(MatchmakingState.Cancelling, "CANCELLING...", false);
+        SetBusy(MatchmakingState.Cancelling, false);
         StartCoroutine(WatchRequest(version, expectedRoom));
         Debug.LogWarning($"[Lobby] CANCEL requested: room={expectedRoom}, request={version}");
         if (HasPendingStartupCancellation(expectedRoom))
@@ -214,11 +234,11 @@ public class MultiplayerLobbyUI : MonoBehaviour
     private IEnumerator WaitForOpponent(int version, string expectedRoom)
     {
         int presenceVersion = waitingPresenceVersion;
-        while (OwnsWaitingPresence(version, expectedRoom, presenceVersion) && Time.realtimeSinceStartup < waitingDeadline)
+        while (OwnsWaitingPresence(version, expectedRoom, presenceVersion))
         {
             yield return new WaitForSecondsRealtime(1f);
             if (!OwnsWaitingPresence(version, expectedRoom, presenceVersion)) yield break;
-            if (Time.realtimeSinceStartup >= waitingDeadline) break;
+            double responseDeadline = Time.realtimeSinceStartupAsDouble + OnlineActionGate.ResponseWaitSeconds;
             bool received = false;
             object response = null;
             serverFunctionsManager.GetMatchState(expectedRoom, playerId, result =>
@@ -227,9 +247,8 @@ public class MultiplayerLobbyUI : MonoBehaviour
                 received = true;
             });
             yield return new WaitUntil(() => received || !OwnsWaitingPresence(version, expectedRoom, presenceVersion)
-                || Time.realtimeSinceStartup >= waitingDeadline);
+                || Time.realtimeSinceStartupAsDouble >= responseDeadline);
             if (!OwnsWaitingPresence(version, expectedRoom, presenceVersion)) yield break;
-            if (!received) break;
             if (TryHandleMissingRoom(response, expectedRoom))
             {
                 waitForOpponentCoroutine = null;
@@ -251,22 +270,16 @@ public class MultiplayerLobbyUI : MonoBehaviour
             }
         }
         waitForOpponentCoroutine = null;
-        if (OwnsWaitingPresence(version, expectedRoom, presenceVersion))
-        {
-            Debug.LogWarning($"[Lobby] Waiting timeout: cancelling room={expectedRoom}");
-            RequestCancelMatchmaking();
-        }
     }
 
-    private void BeginWaiting(bool newDeadline)
+    private void BeginWaiting(bool newSearch)
     {
         StopWaiting();
-        if (newDeadline) waitingDeadline = Time.realtimeSinceStartup + 60f;
-        if (Time.realtimeSinceStartup >= waitingDeadline) { RequestCancelMatchmaking(); return; }
-        SetBusy(MatchmakingState.Waiting, "SEARCHING FOR PREY...", true);
+        if (newSearch) waitingStartedAt = Time.realtimeSinceStartupAsDouble;
+        SetBusy(MatchmakingState.Waiting, true);
         waitingResumeRequired = applicationPaused;
         if (applicationPaused) return;
-        Debug.LogWarning($"[Lobby] Waiting presence started: room={ownedRoomCode}, remaining={waitingDeadline - Time.realtimeSinceStartup:F1}s");
+        Debug.LogWarning($"[Lobby] Waiting presence started: room={ownedRoomCode}");
         waitForOpponentCoroutine = StartCoroutine(WaitForOpponent(matchmakingRequestVersion, ownedRoomCode));
         waitingHeartbeatCoroutine = StartCoroutine(WaitingHeartbeatLoop(matchmakingRequestVersion, ownedRoomCode, waitingPresenceVersion));
     }
@@ -277,17 +290,13 @@ public class MultiplayerLobbyUI : MonoBehaviour
             && matchmakingState == MatchmakingState.Waiting && !cancelRequested && !applicationPaused;
     }
 
-    private bool CanRenewWaitingPresence(int version, string expectedRoom, int presenceVersion)
-    {
-        return OwnsWaitingPresence(version, expectedRoom, presenceVersion) && Time.realtimeSinceStartup < waitingDeadline;
-    }
-
     private IEnumerator WaitingHeartbeatLoop(int version, string expectedRoom, int presenceVersion)
     {
         // Let the coroutine handle be stored before a potentially synchronous failure stops waiting.
         yield return null;
-        while (CanRenewWaitingPresence(version, expectedRoom, presenceVersion))
+        while (OwnsWaitingPresence(version, expectedRoom, presenceVersion))
         {
+            double responseDeadline = Time.realtimeSinceStartupAsDouble + OnlineActionGate.ResponseWaitSeconds;
             bool received = false;
             object response = null;
             serverFunctionsManager.Heartbeat(playerId, expectedRoom, result =>
@@ -295,8 +304,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
                 response = result?.FunctionResult;
                 received = true;
             });
-            yield return new WaitUntil(() => received || !CanRenewWaitingPresence(version, expectedRoom, presenceVersion));
-            if (!CanRenewWaitingPresence(version, expectedRoom, presenceVersion)) yield break;
+            yield return new WaitUntil(() => received || !OwnsWaitingPresence(version, expectedRoom, presenceVersion)
+                || Time.realtimeSinceStartupAsDouble >= responseDeadline);
+            if (!OwnsWaitingPresence(version, expectedRoom, presenceVersion)) yield break;
             if (!ApplyWaitingHeartbeatResponse(response, version, expectedRoom, presenceVersion))
             {
                 waitingHeartbeatCoroutine = null;
@@ -309,7 +319,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
 
     private bool ApplyWaitingHeartbeatResponse(object response, int version, string expectedRoom, int presenceVersion)
     {
-        if (!CanRenewWaitingPresence(version, expectedRoom, presenceVersion)) return false;
+        if (!OwnsWaitingPresence(version, expectedRoom, presenceVersion)) return false;
         if (TryHandleMissingRoom(response, expectedRoom))
         {
             return false;
@@ -344,7 +354,8 @@ public class MultiplayerLobbyUI : MonoBehaviour
             int version = ++matchmakingRequestVersion;
             string expectedRoom = ownedRoomCode;
             retryReconciliation = true;
-            SetBusy(MatchmakingState.Reconciling, "CONNECTING...", false);
+            SetBusy(MatchmakingState.Reconciling, false);
+            StartCoroutine(WatchRequest(version, expectedRoom));
             Debug.LogWarning($"[Lobby] Waiting resume verification: room={expectedRoom}, request={version}");
             serverFunctionsManager.GetMatchState(expectedRoom, playerId,
                 result => ApplyWaitingResumeResponse(result?.FunctionResult, expectedRoom, version));
@@ -508,6 +519,8 @@ public class MultiplayerLobbyUI : MonoBehaviour
     private void StopWaiting()
     {
         waitingPresenceVersion++;
+        if (waitingTimerPanel != null) waitingTimerPanel.SetActive(false);
+        displayedWaitingSeconds = -1;
         if (waitForOpponentCoroutine != null)
         {
             StopCoroutine(waitForOpponentCoroutine);
@@ -521,12 +534,20 @@ public class MultiplayerLobbyUI : MonoBehaviour
         }
     }
 
-    private void SetBusy(MatchmakingState state, string message, bool canCancel)
+    private void SetBusy(MatchmakingState state, bool canCancel)
     {
         matchmakingState = state;
+        bool isWaiting = state == MatchmakingState.Waiting;
+        if (waitingTimerPanel != null)
+        {
+            bool showTimer = isWaiting && !applicationPaused;
+            if (showTimer) RefreshWaitingTimer();
+            waitingTimerPanel.SetActive(showTimer);
+        }
         SetJoinButtonText("CANCEL");
-        SceneLoadingOverlay.Show();
-        SceneLoadingOverlay.SetMessage(message);
+        SceneLoadingOverlay.ShowWithMessage(isWaiting
+            ? "SEARCHING FOR PREY..."
+            : SceneLoadingOverlay.WaitMessage);
         if (joinButton == null) return;
         joinButton.interactable = canCancel;
         if (canCancel)
@@ -544,7 +565,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         cancelRequested = false;
         retryReconciliation = false;
         PlayerPrefs.SetString("IsWaitingForOpponent", "false");
-        SetBusy(MatchmakingState.Starting, "CONNECTING...", false);
+        SetBusy(MatchmakingState.Starting, false);
         Debug.LogWarning($"[Lobby] Match confirmed: room={ownedRoomCode}");
         StartCoroutine(StartBattleWithDelay(version, ownedRoomCode));
     }

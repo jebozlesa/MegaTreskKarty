@@ -37,6 +37,8 @@ public class MultiplayerService : MonoBehaviour
     // [OK] Public getters pre BattleResultProcessor a ostatne komponenty
     public string RoomCode => roomCode;
     public string MyPlayerId => myPlayerId;
+    public string HomePlayerId { get; private set; }
+    public string GuestPlayerId { get; private set; }
 
     private Coroutine heartbeatCoroutine;
     private Coroutine matchStateMonitorCoroutine;
@@ -387,11 +389,16 @@ public class MultiplayerService : MonoBehaviour
 
     private void ProcessPlayersInfo(MatchStateDto state)
     {
-        bool amIFirstPlayer = state.seats[0].playerId == myPlayerId;
-        string mine = state.seats.First(seat => seat.playerId == myPlayerId).username;
-        string opponent = state.seats.First(seat => seat.playerId != myPlayerId).username;
-        playerNameText.text = amIFirstPlayer ? mine : opponent;
-        enemyNameText.text = amIFirstPlayer ? opponent : mine;
+        MatchSeatDto home = state.seats.FirstOrDefault(seat => seat.seat == "player1");
+        MatchSeatDto guest = state.seats.FirstOrDefault(seat => seat.seat == "player2");
+        if (home == null || guest == null)
+            throw new System.InvalidOperationException("Room is missing the home or guest seat");
+
+        HomePlayerId = home.playerId;
+        GuestPlayerId = guest.playerId;
+        playerNameText.text = home.username;
+        enemyNameText.text = guest.username;
+        fightSystem?.battleResultProcessor?.RenderMatchScore(state.score);
     }
 
     // === HEARTBEAT SYSTEM ===

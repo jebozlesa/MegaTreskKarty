@@ -11,6 +11,7 @@ public sealed class MainMenuTutorialController : MonoBehaviour
     [SerializeField] private TutorialService tutorialService;
 
     [Header("Presentation")]
+    [SerializeField] private GameObject instructionOverlay;
     [SerializeField] private GameObject introHintPanel;
     [SerializeField] private GameObject marketplaceHintPanel;
     [SerializeField] private GameObject libraryHintPanel;
@@ -108,6 +109,7 @@ public sealed class MainMenuTutorialController : MonoBehaviour
     {
         if (
             tutorialService == null
+            || instructionOverlay == null
             || introHintPanel == null
             || marketplaceHintPanel == null
             || libraryHintPanel == null
@@ -283,13 +285,13 @@ public sealed class MainMenuTutorialController : MonoBehaviour
         spotlight.Clear();
         HideHintPanels();
         SetAllNavigationInteractable(false);
-        SceneLoadingOverlay.SetMessage("TUTORIAL LOAD FAILED");
-        SceneLoadingOverlay.Show();
+        SceneLoadingOverlay.ShowWithMessage("TUTORIAL LOAD FAILED");
         Debug.LogError($"[MainMenuTutorial] {reason}");
     }
 
     private void HideHintPanels()
     {
+        SetPanelVisible(instructionOverlay, false);
         SetPanelVisible(introHintPanel, false);
         SetPanelVisible(marketplaceHintPanel, false);
         SetPanelVisible(libraryHintPanel, false);
@@ -300,6 +302,7 @@ public sealed class MainMenuTutorialController : MonoBehaviour
     {
         SetPanelVisible(panel, true);
         panel?.transform.SetAsLastSibling();
+        SetPanelVisible(instructionOverlay, panel != null);
     }
 
     private static void SetPanelVisible(GameObject panel, bool visible)

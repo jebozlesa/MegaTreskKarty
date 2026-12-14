@@ -22,6 +22,13 @@ public class Attack115Handler
     {
         yield return showDialog($"{attacker.cardName} uses Cubism");
         yield return animations.PlayCubismAnimation(attacker.transform);
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "confused")
         {
             yield return animations.PlayConfusionStartAnimation(defender.transform);

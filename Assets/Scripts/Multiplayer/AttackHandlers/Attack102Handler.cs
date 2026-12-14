@@ -2,9 +2,8 @@ using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// Attack ID 102: Blitzkrieg
-/// Implemented by design intent: attacker speed advantage increases the chance of a successful
-/// blitz attack, while failure causes a small self-damage stumble.
+/// Attack ID 102: Lightning Offensive.
+/// A speed advantage helps the offensive succeed. A failed offensive hurts the attacker.
 /// </summary>
 public class Attack102Handler
 {
@@ -31,7 +30,7 @@ public class Attack102Handler
             tooSlow = attackerSelfDamage > 0;
         }
 
-        yield return showDialog($"{attacker.cardName} uses Blitzkrieg");
+        yield return showDialog($"{attacker.cardName} uses {AttackRegistry.GetAttackName(102)}");
 
         if (tooSlow)
         {
@@ -67,6 +66,6 @@ public class Attack102Handler
             );
         }
 
-        yield return showDialog($"{attacker.cardName} uses Blitzkrieg tactics");
+        yield return showDialog("The offensive breaks through!");
     }
 }

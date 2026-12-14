@@ -21,7 +21,7 @@ public class BattleFaminePlaybackTests
         StringAssert.Contains("step.EffectType == 7", source);
         StringAssert.Contains("animations.PlayFamineContinueAnimation(target.transform)", source);
         StringAssert.Contains("BattleValuePlayback.PlayHeal(", source);
-        StringAssert.Contains("ShowDialog(context, step.Note)", source);
+        StringAssert.Contains("ShowDialog(context, step.Note, GetDialogColor(context, target.cardId))", source);
     }
     [Test]
     public void BattleEffectPlayback_PlaysFamineEndAnimationOnEffectRemoval()

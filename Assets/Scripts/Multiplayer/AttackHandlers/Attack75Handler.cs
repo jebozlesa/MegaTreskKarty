@@ -23,6 +23,13 @@ public class Attack75Handler
         yield return showDialog($"{attacker.cardName} uses Iambic Pentameter");
         yield return animations.PlayIambicPentameterAnimation(attacker.transform, defender.transform);
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "confused")
         {
             yield return animations.PlayConfusionStartAnimation(defender.transform);

@@ -29,7 +29,7 @@ public class LoadingOverlayRegressionTests
     [Test]
     public void Show_MakesOverlayVisibleWithoutNeedingSceneObjectActivation()
     {
-        GameObject overlay = CreateOverlay("WAIT!!!", isActive: true, out _);
+        GameObject overlay = CreateOverlay("TUTORIAL LOAD FAILED", isActive: true, out Component label);
         CanvasGroup canvasGroup = overlay.GetComponent<CanvasGroup>();
         Assert.IsNotNull(canvasGroup, "LoadingOverlayView should require a CanvasGroup.");
         canvasGroup.alpha = 0f;
@@ -40,12 +40,13 @@ public class LoadingOverlayRegressionTests
         Assert.IsTrue(overlay.activeSelf);
         Assert.AreEqual(1f, canvasGroup.alpha);
         Assert.IsTrue(canvasGroup.blocksRaycasts);
+        Assert.AreEqual("WAIT...", ReadTextProperty(label));
     }
 
     [Test]
     public void Hide_MakesOverlayTransparentWithoutDeactivatingGameObject()
     {
-        GameObject overlay = CreateOverlay("WAIT!!!", isActive: true, out _);
+        GameObject overlay = CreateOverlay("WAIT...", isActive: true, out _);
         CanvasGroup canvasGroup = overlay.GetComponent<CanvasGroup>();
         Assert.IsNotNull(canvasGroup, "LoadingOverlayView should require a CanvasGroup.");
         canvasGroup.alpha = 1f;
@@ -61,11 +62,11 @@ public class LoadingOverlayRegressionTests
     [Test]
     public void SetMessage_UpdatesInactiveOverlayText()
     {
-        CreateOverlay("WAIT!!!", isActive: false, out Component label);
+        CreateOverlay("WAIT...", isActive: false, out Component label);
 
-        InvokeOverlayMethod("SetMessage", "CONNECTING...");
+        InvokeOverlayMethod("SetMessage", "TUTORIAL LOAD FAILED");
 
-        Assert.AreEqual("CONNECTING...", ReadTextProperty(label));
+        Assert.AreEqual("TUTORIAL LOAD FAILED", ReadTextProperty(label));
     }
 
     [UnityTest]
@@ -84,7 +85,9 @@ public class LoadingOverlayRegressionTests
         cancel.transform.SetParent(cancelLayer.transform, false);
         ((RectTransform)cancel.transform).sizeDelta = new Vector2(100, 100);
 
-        var loading = new GameObject("Loading", typeof(Image), FindAssemblyType("LoadingOverlayView"));
+        var loading = CreateOverlay("WAIT...", isActive: true, out Component label);
+        loading.AddComponent<Image>();
+        ((Graphic)label).raycastTarget = false;
         loading.transform.SetParent(canvas.transform, false);
 
         var lobbyObject = new GameObject("Lobby Controller");
@@ -97,17 +100,19 @@ public class LoadingOverlayRegressionTests
         Type stateType = setBusy.GetParameters()[0].ParameterType;
         var raycaster = canvas.GetComponent<GraphicRaycaster>();
 
-        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Waiting"), "SEARCHING FOR PREY...", (object)true });
+        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Waiting"), (object)true });
         yield return null;
         Canvas.ForceUpdateCanvases();
         Assert.IsTrue(cancel.GetComponent<Button>().interactable);
+        Assert.AreEqual("SEARCHING FOR PREY...", ReadTextProperty(label));
         Assert.AreSame(cancel, Hit(cancel.transform));
         Assert.AreSame(loading, Hit(exit.transform));
 
-        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Starting"), "CONNECTING...", (object)false });
+        setBusy.Invoke(lobby, new[] { Enum.Parse(stateType, "Starting"), (object)false });
         yield return null;
         Canvas.ForceUpdateCanvases();
         Assert.IsFalse(cancel.GetComponent<Button>().interactable);
+        Assert.AreEqual("WAIT...", ReadTextProperty(label));
         Assert.AreSame(loading, Hit(cancel.transform));
 
         GameObject Hit(Transform target)
@@ -155,9 +160,20 @@ public class LoadingOverlayRegressionTests
         }
     }
 
+    [Test]
+    public void LoadingPrefabMessageShrinksWithinOneLine()
+    {
+        string yaml = File.ReadAllText(Path.Combine(Application.dataPath, "Prefabs", "Loading.prefab"));
+        Match label = Regex.Match(yaml, @"--- !u!114 &3679588370953756678(?<body>.*?)(?=--- !u!)", RegexOptions.Singleline);
+        Assert.IsTrue(label.Success, "Loading message component was not found.");
+        StringAssert.Contains("m_enableAutoSizing: 1", label.Groups["body"].Value);
+        StringAssert.Contains("m_fontSizeMax: 150", label.Groups["body"].Value);
+        StringAssert.Contains("m_TextWrappingMode: 0", label.Groups["body"].Value);
+    }
+
     private GameObject CreateOverlay(string initialMessage, bool isActive, out Component label)
     {
-        GameObject overlay = new GameObject("Loading");
+        GameObject overlay = new GameObject("Loading", typeof(RectTransform));
         createdObjects.Add(overlay);
 
         Type overlayViewType = FindAssemblyType("LoadingOverlayView");

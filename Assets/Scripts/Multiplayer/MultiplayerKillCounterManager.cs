@@ -5,12 +5,12 @@ using UnityEngine;
 /// </summary>
 public class MultiplayerKillCounterManager : MonoBehaviour
 {
-    [Header("Player Kill Indicators (3 stvorceky)")]
-    [Tooltip("Stvorceky pre player kills (kolko enemy kariet player zabil)")]
+    [Header("Home Kill Indicators (Left)")]
+    [Tooltip("Kills earned by the home player in seat player1")]
     public KillCounterUI[] playerKillIndicators = new KillCounterUI[3];
 
-    [Header("Enemy Kill Indicators (3 stvorceky)")]
-    [Tooltip("Stvorceky pre enemy kills (kolko player kariet enemy zabil)")]
+    [Header("Guest Kill Indicators (Right)")]
+    [Tooltip("Kills earned by the guest player in seat player2")]
     public KillCounterUI[] enemyKillIndicators = new KillCounterUI[3];
 
     private int playerKillCount;
@@ -67,43 +67,31 @@ public class MultiplayerKillCounterManager : MonoBehaviour
         RenderIndicators(enemyKillIndicators, 0);
     }
 
-    public void RenderServerScore(MatchScoreDto score, string playerId)
+    public void RenderServerScore(MatchScoreDto score, string homePlayerId, string guestPlayerId)
     {
         if (score == null || score.version != 1 || score.target != KILLS_TO_WIN
-            || score.byPlayerId == null || string.IsNullOrEmpty(playerId)
-            || !score.byPlayerId.TryGetValue(playerId, out int playerScore))
+            || score.byPlayerId == null || score.byPlayerId.Count != 2
+            || string.IsNullOrEmpty(homePlayerId) || string.IsNullOrEmpty(guestPlayerId)
+            || homePlayerId == guestPlayerId
+            || !score.byPlayerId.TryGetValue(homePlayerId, out int homeScore)
+            || !score.byPlayerId.TryGetValue(guestPlayerId, out int guestScore))
         {
             Debug.LogError("[KillCounterManager] Cannot render an invalid server score snapshot");
             return;
         }
 
-        bool opponentFound = false;
-        int opponentScore = 0;
-        foreach (var entry in score.byPlayerId)
-        {
-            if (entry.Key == playerId) continue;
-            if (opponentFound)
-            {
-                Debug.LogError("[KillCounterManager] Server score contains more than one opponent");
-                return;
-            }
-            opponentFound = true;
-            opponentScore = entry.Value;
-        }
-
-        if (!opponentFound || playerScore < 0 || playerScore > KILLS_TO_WIN
-            || opponentScore < 0 || opponentScore > KILLS_TO_WIN)
+        if (homeScore < 0 || homeScore > KILLS_TO_WIN || guestScore < 0 || guestScore > KILLS_TO_WIN)
         {
             Debug.LogError("[KillCounterManager] Server score values are outside the supported 0-3 range");
             return;
         }
 
-        playerKillCount = playerScore;
-        enemyKillCount = opponentScore;
+        playerKillCount = homeScore;
+        enemyKillCount = guestScore;
         RenderIndicators(playerKillIndicators, playerKillCount);
         RenderIndicators(enemyKillIndicators, enemyKillCount);
         Debug.LogWarning(
-            $"[KillCounterManager] Server score rendered: player={playerKillCount}, enemy={enemyKillCount}"
+            $"[KillCounterManager] Server score rendered: home={playerKillCount}, guest={enemyKillCount}"
         );
     }
 

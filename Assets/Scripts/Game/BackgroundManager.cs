@@ -13,8 +13,14 @@ public class BackgroundManager : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        int missionId = GameParameters.MissionID;
+        if (missionId <= 0 || gameObject.scene.name != "Game")
+        {
+            return;
+        }
+
         connectionString = $"URI=file:{Database.Instance.GetDatabasePath()}";
-        SetBackgroundImage(GameParameters.MissionID);
+        SetBackgroundImage(missionId);
     }
 
     void SetBackgroundImage(int missionID)

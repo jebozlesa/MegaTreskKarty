@@ -302,6 +302,10 @@ public sealed class LibraryTutorialController : MonoBehaviour
             {
                 Debug.LogError($"[LibraryTutorial] Missing visual panel for step {LibraryTutorialFlow.Steps[index]}");
             }
+            else
+            {
+                TutorialViewportBackdrop.Attach(panels[index]);
+            }
         }
     }
 

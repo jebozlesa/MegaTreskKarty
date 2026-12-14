@@ -124,8 +124,7 @@ public class BattleRecentAttackCoverageTests
         Assert.IsFalse(charger.Contains("attacker.health +="), "Attack40 should use shared heal playback.");
 
         string experiment = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack41Handler.cs");
-        StringAssert.Contains("AnimateDamage(defender, damage)", experiment);
-        StringAssert.Contains("AnimateDamage(attacker, attackerSelfDamage)", experiment);
+        StringAssert.Contains("BattleValuePlayback.PlaySimultaneousDamage(", experiment);
 
         string tommyGun = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack42Handler.cs");
         StringAssert.Contains("PlayTommyGunAnimation(attacker.transform, defender.transform, Mathf.Max(1, damage))", tommyGun);
@@ -167,6 +166,7 @@ public class BattleRecentAttackCoverageTests
         Assert.IsFalse(doubleEnvelopment.Contains("HandleDefense("), "Attack49 should rely on shared stat playback, not direct stat mutation.");
 
         string blockade = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack50Handler.cs");
+        StringAssert.Contains("uses Naval Blockade", blockade);
         StringAssert.Contains("PlayContinentalBlockadeAnimation(attacker.transform, defender.transform)", blockade);
         StringAssert.Contains("effectsApplied != null", blockade);
         StringAssert.Contains("PlayAnimationNotEffective(defender.transform)", blockade);
@@ -414,13 +414,13 @@ public class BattleRecentAttackCoverageTests
         StringAssert.Contains("Yperit strikes", yperit);
         StringAssert.Contains("A breeze blows", yperit);
 
-        string blitzkrieg = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack102Handler.cs");
-        StringAssert.Contains("PlayBlitzkriegAnimation(attacker.transform, defender.transform)", blitzkrieg);
-        StringAssert.Contains("PlayAnimationNotEffective(defender.transform)", blitzkrieg);
-        StringAssert.Contains("BattleValuePlayback.PlayDamage(", blitzkrieg);
-        StringAssert.Contains("uses Blitzkrieg", blitzkrieg);
-        StringAssert.Contains("Too slow", blitzkrieg);
-        StringAssert.Contains("uses Blitzkrieg tactics", blitzkrieg);
+        string lightningOffensive = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack102Handler.cs");
+        StringAssert.Contains("PlayBlitzkriegAnimation(attacker.transform, defender.transform)", lightningOffensive);
+        StringAssert.Contains("PlayAnimationNotEffective(defender.transform)", lightningOffensive);
+        StringAssert.Contains("BattleValuePlayback.PlayDamage(", lightningOffensive);
+        StringAssert.Contains("uses {AttackRegistry.GetAttackName(102)}", lightningOffensive);
+        StringAssert.Contains("Too slow", lightningOffensive);
+        StringAssert.Contains("The offensive breaks through!", lightningOffensive);
 
         string propaganda = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack103Handler.cs");
         StringAssert.Contains("PlayPropagandaAnimation(attacker.transform, defender.transform)", propaganda);
@@ -686,13 +686,13 @@ public class BattleRecentAttackCoverageTests
             ReadProjectFile("Assets", "Scripts", "Multiplayer", "BattleTimeline", "BattleTimelinePlayback.cs");
         StringAssert.Contains("case 8:", timelinePlayback);
         StringAssert.Contains("PlayElectricityAnimation(card.transform)", timelinePlayback);
-        StringAssert.Contains("ShowDialog(context, $\"{card.cardName} cannot move\")", timelinePlayback);
+        StringAssert.Contains("ShowDialog(context, $\"{card.cardName} cannot move\", dialogColor)", timelinePlayback);
         StringAssert.Contains("case 9:", timelinePlayback);
         StringAssert.Contains("PlayTetherAnimation(card.transform)", timelinePlayback);
-        StringAssert.Contains("ShowDialog(context, $\"{card.cardName} is locked\")", timelinePlayback);
+        StringAssert.Contains("ShowDialog(context, $\"{card.cardName} is locked\", dialogColor)", timelinePlayback);
         StringAssert.Contains("case 12:", timelinePlayback);
         StringAssert.Contains("PlayBlocadeWaitAnimation(card.transform)", timelinePlayback);
-        StringAssert.Contains("ShowDialog(context, \"The blockade holds strong\")", timelinePlayback);
+        StringAssert.Contains("ShowDialog(context, \"The blockade holds strong\", dialogColor)", timelinePlayback);
         StringAssert.Contains("!string.Equals(step.Source, \"attack\", StringComparison.OrdinalIgnoreCase)", timelinePlayback);
         StringAssert.Contains("doubleEnvelopment", timelinePlayback);
         StringAssert.Contains("PlayDoubleEnvelopmentWaitAnimation(actor.transform)", timelinePlayback);
@@ -712,13 +712,8 @@ public class BattleRecentAttackCoverageTests
         StringAssert.Contains("case BattleStepType.SatelliteTick:", timelinePlayback);
         StringAssert.Contains("PlaySatelliteAnimation(actor.transform)", timelinePlayback);
         StringAssert.Contains("!string.IsNullOrEmpty(step.Note)", timelinePlayback);
-        StringAssert.Contains("ShowDialog(context, step.Note)", timelinePlayback);
+        StringAssert.Contains("ShowDialog(context, step.Note, GetDialogColor(context, step.ActorCardId))", timelinePlayback);
 
-        string kard = ReadProjectFile("Assets", "Scripts", "Kard.cs");
-        StringAssert.Contains("string placeholderPath = effectName switch", kard);
-        StringAssert.Contains("\"Blockade\" => \"Game/Animations/continentalblocade\"", kard);
-        Assert.IsFalse(kard.Contains("\"Trident\" => \"Game/Animations/trident\""));
-        StringAssert.Contains("\"Game/Animations/continentalblocade\"", kard);
     }
 
     private static void AssertRegistryEntry(string source, int attackId)

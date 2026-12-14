@@ -24,7 +24,6 @@ public class MissionManager : MonoBehaviour
     private async Task LoadProgressAsync()
     {
         if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) return;
-        SceneLoadingOverlay.SetMessage("LOADING...");
         SceneLoadingOverlay.Show();
         ApplyLevelAccess(0, 1);
         try

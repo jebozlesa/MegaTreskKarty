@@ -65,6 +65,10 @@ public sealed class RoyalRumbleTutorialController : MonoBehaviour
             return false;
         }
 
+        foreach (GameObject panel in hintPanels)
+        {
+            TutorialViewportBackdrop.Attach(panel);
+        }
         BindButtons();
         TutorialStateResponse state = await tutorialService.GetCurrentPlayerStateAsync();
         if (this == null)
@@ -573,8 +577,7 @@ public sealed class RoyalRumbleTutorialController : MonoBehaviour
         {
             exitButton.SetActive(false);
         }
-        SceneLoadingOverlay.SetMessage("TUTORIAL LOAD FAILED");
-        SceneLoadingOverlay.Show();
+        SceneLoadingOverlay.ShowWithMessage("TUTORIAL LOAD FAILED");
         Debug.LogError($"[RoyalRumbleTutorial] {reason}");
         RefreshControlledInputs();
     }

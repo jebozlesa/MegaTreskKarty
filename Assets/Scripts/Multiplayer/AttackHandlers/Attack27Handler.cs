@@ -18,6 +18,13 @@ public class Attack27Handler
         yield return showDialog($"{attacker.cardName} uses Temptation");
         yield return animations.PlayTemptationAnimation(attacker.transform, defender.transform);
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "tempted")
         {
             bool useMaleVariant = TemptationRules.UseMaleSuccessAnimationVariant(defender.styleId);

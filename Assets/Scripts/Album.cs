@@ -45,7 +45,6 @@ public class Album : MonoBehaviour
         if (backButton != null) backButton.SetActive(false);
         if (tutorialHelpButton != null) tutorialHelpButton.SetActive(false);
         if (!OnlineActionGate.TryProceed(this, OnlineActionGate.ReturnToMain)) return;
-        SceneLoadingOverlay.SetMessage("LOADING LIBRARY...");
         SceneLoadingOverlay.Show();
         if (cardTutorial != null)
         {

@@ -49,7 +49,6 @@ public class PlayButton : MonoBehaviour
             if (!check.IsCompleted && await Task.WhenAny(check, Task.Delay(500)) != check
                 && OwnsEntryCheck(version) && PlayFabManagerLogin.Instance?.LoggedInPlayerId == playerId)
             {
-                SceneLoadingOverlay.SetMessage("LOADING...");
                 SceneLoadingOverlay.Show();
                 entryLoadingVisible = true;
             }

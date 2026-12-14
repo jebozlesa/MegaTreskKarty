@@ -121,7 +121,8 @@ public static class AttackRegistry
                     ctx.Defender,
                     ctx.Animations,
                     ctx.ShowDialog,
-                    ctx.EffectsApplied
+                    ctx.EffectsApplied,
+                    ctx.AttackResult
                 )
             ),
             [5] = new AttackDefinition("Crusade", ctx =>
@@ -247,7 +248,8 @@ public static class AttackRegistry
                     ctx.Defender,
                     ctx.Animations,
                     ctx.ShowDialog,
-                    ctx.EffectsApplied
+                    ctx.EffectsApplied,
+                    ctx.AttackResult
                 )
             ),
             [16] = new AttackDefinition("Revolver", ctx =>
@@ -627,7 +629,7 @@ public static class AttackRegistry
                     ctx.ShowDialog
                 )
             ),
-            [50] = new AttackDefinition("Continental Blockade", ctx =>
+            [50] = new AttackDefinition("Naval Blockade", ctx =>
                 Attack50Handler.Execute(
                     ctx.Attacker,
                     ctx.Defender,
@@ -808,8 +810,10 @@ public static class AttackRegistry
             [64] = new AttackDefinition("Handcuff Escape", ctx =>
                 Attack64Handler.Execute(
                     ctx.Attacker,
+                    ctx.Defender,
                     ctx.Animations,
-                    ctx.ShowDialog
+                    ctx.ShowDialog,
+                    ctx.AttackResult
                 ),
                 Attack64Handler.PlayEffectApplication
             ),
@@ -1272,7 +1276,7 @@ public static class AttackRegistry
                     ctx.AttackResult
                 )
             ),
-            [102] = new AttackDefinition("Blitzkrieg", ctx =>
+            [102] = new AttackDefinition("Lightning Offensive", ctx =>
                 Attack102Handler.Execute(
                     ctx.Attacker,
                     ctx.Defender,

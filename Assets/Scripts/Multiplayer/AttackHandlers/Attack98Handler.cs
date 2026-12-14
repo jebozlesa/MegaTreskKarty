@@ -39,6 +39,13 @@ public class Attack98Handler
 
         yield return showDialog($"{attacker.cardName} refuses to eat");
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         bool depressionApplied = effectsApplied != null && effectsApplied.Exists(e => e["type"].ToString() == "13");
         if (depressionApplied)
         {

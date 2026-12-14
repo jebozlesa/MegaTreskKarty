@@ -122,7 +122,7 @@ Attack45Handler.cs  - Colt 1911
 Attack46Handler.cs  - Mortar
 Attack47Handler.cs  - Great Army
 Attack49Handler.cs  - Double Envelopment
-Attack50Handler.cs  - Continental Blockade
+Attack50Handler.cs  - Naval Blockade
 Attack51Handler.cs  - Depression
 Attack52Handler.cs  - Self Isolation
 Attack53Handler.cs  - Knife
@@ -174,7 +174,7 @@ Attack98Handler.cs  - Hunger Strike
 Attack99Handler.cs  - Gladius
 Attack100Handler.cs - Shield Bash
 Attack101Handler.cs - Yperit
-Attack102Handler.cs - Blitzkrieg
+Attack102Handler.cs - Lightning Offensive
 Attack103Handler.cs - Propaganda
 Attack104Handler.cs - Retiarius
 Attack105Handler.cs - Shuriken

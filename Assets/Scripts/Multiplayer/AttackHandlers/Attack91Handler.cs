@@ -21,6 +21,13 @@ public class Attack91Handler
         yield return animations.PlayCalmAnimation(attacker.transform);
         yield return showDialog($"{attacker.cardName} trying to calm enemy");
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "calmed")
         {
             yield return animations.PlayCalmStartAnimation(defender.transform);

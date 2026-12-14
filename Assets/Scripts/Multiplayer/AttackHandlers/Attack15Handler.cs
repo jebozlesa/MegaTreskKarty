@@ -14,11 +14,19 @@ public class Attack15Handler
         Kard defender,
         AttackAnimations animations,
         System.Func<string, IEnumerator> showDialog,
-        List<Dictionary<string, object>> effectsApplied)
+        List<Dictionary<string, object>> effectsApplied,
+        string attackResult = null)
     {
         yield return showDialog($"{attacker.cardName} uses Sing!");
         yield return animations.PlaySingAnimation(attacker.transform);
         yield return showDialog($"{attacker.cardName} sings a banger");
+
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
 
         if (effectsApplied != null && effectsApplied.Count > 0)
         {

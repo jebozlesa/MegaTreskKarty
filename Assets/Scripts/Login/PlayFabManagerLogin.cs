@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Linq;
+using System.Net.Mail;
 using System.Threading.Tasks;
 using PlayFab;
 using PlayFab.ClientModels;
@@ -90,74 +92,123 @@ public class PlayFabManagerLogin : MonoBehaviour
     {
         AudioManager.Instance.PlayButtonClickSound();
         messageGandhiBubble.SetActive(false);
+
+        string email = emailInput.text.Trim();
+        string username = usernameInput.text;
+        string password = passwordInput.text;
+        string inputError = GetRegistrationInputError(email, username, password);
+        if (inputError != null)
+        {
+            ShowRegistrationError(inputError);
+            return;
+        }
+
         messageStalinBubble.SetActive(false);
         controlPanel.SetActive(false);
         loadingImage.SetActive(true);
-
-        if (string.IsNullOrEmpty(emailInput.text))
-        {
-            messageGandhiText.text = "Email is required!";
-            messageGandhiBubble.SetActive(true);
-            loadingImage.SetActive(false);
-            controlPanel.SetActive(true);
-            return;
-        }
-
-        if (string.IsNullOrEmpty(usernameInput.text))
-        {
-            messageGandhiText.text = "Username is required!";
-            messageGandhiBubble.SetActive(true);
-            loadingImage.SetActive(false);
-            controlPanel.SetActive(true);
-            return;
-        }
-
-        if (string.IsNullOrEmpty(passwordInput.text))
-        {
-            messageGandhiText.text = "Password is required!";
-            messageGandhiBubble.SetActive(true);
-            loadingImage.SetActive(false);
-            controlPanel.SetActive(true);
-            return;
-        }
-
-        if (passwordInput.text.Length < 6)
-        {
-            messageGandhiText.text = "Password too short!";
-            messageGandhiBubble.SetActive(true);
-            loadingImage.SetActive(false);
-            controlPanel.SetActive(true);
-            return;
-        }
-
         var request = new RegisterPlayFabUserRequest
         {
-            Email = emailInput.text,
-            Username = usernameInput.text,
-            Password = passwordInput.text,
+            Email = email,
+            Username = username,
+            Password = password,
             RequireBothUsernameAndEmail = false,
         };
-        PlayFabClientAPI.RegisterPlayFabUser(request, OnRegisterSuccess, OnError);
+        PlayFabClientAPI.RegisterPlayFabUser(request, result => OnRegisterSuccess(result, request), OnRegisterError);
     }
 
-    void OnRegisterSuccess(RegisterPlayFabUserResult result)
+    private static string GetRegistrationInputError(string email, string username, string password)
+    {
+        if (string.IsNullOrEmpty(email)) return "Enter your email.";
+        if (!IsBareEmailAddress(email)) return "Enter a valid email address.";
+        if (string.IsNullOrWhiteSpace(username)) return "Enter a username.";
+        if (username.Any(char.IsWhiteSpace)) return "no spaces!";
+        if (username.Length < 3 || username.Length > 20) return "Username needs 3-20 characters.";
+        if (string.IsNullOrEmpty(password)) return "Enter a password.";
+        if (password.Length < 6 || password.Length > 100) return "Password needs 6-100 characters.";
+        return null;
+    }
+
+    private static bool IsBareEmailAddress(string email)
+    {
+        try
+        {
+            return string.Equals(new MailAddress(email).Address, email, StringComparison.Ordinal);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private void OnRegisterError(PlayFabError error)
+    {
+        Debug.LogWarning($"[Registration] Failed: code={error.Error}, http={error.HttpCode}");
+        ShowRegistrationError(GetRegistrationFailureMessage(error));
+    }
+
+    private static string GetRegistrationFailureMessage(PlayFabError error)
+    {
+        switch (error.Error)
+        {
+            case PlayFabErrorCode.EmailAddressNotAvailable:
+                return "Email already in use. Log in or reset your password.";
+            case PlayFabErrorCode.UsernameNotAvailable:
+            case PlayFabErrorCode.NameNotAvailable:
+                return "Username taken. Try another.";
+            case PlayFabErrorCode.InvalidEmailAddress:
+                return "Enter a valid email address.";
+            case PlayFabErrorCode.InvalidUsername:
+                return "Username has invalid characters. Try letters and numbers.";
+            case PlayFabErrorCode.InvalidPassword:
+                return "Choose another password (6-100 characters).";
+            case PlayFabErrorCode.InvalidParams:
+                if (error.ErrorDetails != null)
+                {
+                    foreach (string field in error.ErrorDetails.Keys)
+                    {
+                        switch (field.ToUpperInvariant())
+                        {
+                            case "EMAIL": return "Enter a valid email address.";
+                            case "USERNAME": return "Username has invalid characters. Try letters and numbers.";
+                            case "PASSWORD": return "Choose another password (6-100 characters).";
+                        }
+                    }
+                }
+                return "Check your email, username and password.";
+            case PlayFabErrorCode.ConnectionError:
+                return "Check your connection and try again.";
+            default:
+                return "Couldn't register. Try again.";
+        }
+    }
+
+    private void ShowRegistrationError(string message)
+    {
+        loadingImage.SetActive(false);
+        messageStalinText.enableAutoSizing = true;
+        messageStalinText.text = message;
+        messageStalinBubble.SetActive(true);
+        controlPanel.SetActive(true);
+    }
+
+    void OnRegisterSuccess(RegisterPlayFabUserResult result, RegisterPlayFabUserRequest request)
     {
         loadingImage.SetActive(false);
 
         messageEinsteinBubble.SetActive(true);
-        messageEinsteinText.text = "Welcome " + usernameInput.text;
+        messageEinsteinText.text = "Welcome " + request.Username;
 
-        PlayerPrefs.SetString("username", usernameInput.text);
-        PlayerPrefs.SetString("email", emailInput.text);
-        PlayerPrefs.SetString("password", passwordInput.text);
+        PlayerPrefs.SetString("username", request.Username);
+        PlayerPrefs.SetString("email", request.Email);
+        PlayerPrefs.SetString("password", request.Password);
         PlayerPrefs.SetString("LoggedInPlayerId", result.PlayFabId);
-        PlayerPrefs.Save();
+        GameAudioSettings.EnableDefaultsForNewPlayer();
 
         IsLoggedIn = true;
 
         LoggedInPlayerId = result.PlayFabId;
 
-        UpdateUserTitleDisplayName(usernameInput.text);
+        UpdateUserTitleDisplayName(request.Username);
 
         StartCoroutine(LoadTutorialRouteAfterDelay(2));
     }

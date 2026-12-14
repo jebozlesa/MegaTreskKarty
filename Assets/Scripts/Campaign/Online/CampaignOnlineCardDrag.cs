@@ -7,6 +7,7 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
     private CanvasGroup canvasGroup;
     private Vector3 originalPosition;
     private Vector3 originalLocalPosition;
+    private int? dragPointerId;
     private CampaignOnlineShellController controller;
     private Kard kard;
 
@@ -25,11 +26,12 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        if (!CanDrag())
+        if (dragPointerId.HasValue || !CanDrag())
         {
             return;
         }
 
+        dragPointerId = eventData.pointerId;
         originalPosition = rectTransform.position;
         originalLocalPosition = rectTransform.localPosition;
 
@@ -41,7 +43,7 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
 
     public void OnDrag(PointerEventData eventData)
     {
-        if (!CanDrag())
+        if (dragPointerId != eventData.pointerId || !CanDrag())
         {
             return;
         }
@@ -51,10 +53,12 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
 
     public void OnEndDrag(PointerEventData eventData)
     {
-        if (canvasGroup != null)
+        if (dragPointerId != eventData.pointerId)
         {
-            canvasGroup.blocksRaycasts = true;
+            return;
         }
+
+        ClearDrag();
 
         if (!CanDrag() || !IsOverBattleArea())
         {
@@ -86,6 +90,26 @@ public class CampaignOnlineCardDrag : MonoBehaviour, IDragHandler, IBeginDragHan
 
         rectTransform.position = originalPosition;
         rectTransform.localPosition = originalLocalPosition;
+    }
+
+    private void OnDisable()
+    {
+        if (!dragPointerId.HasValue)
+        {
+            return;
+        }
+
+        ClearDrag();
+        ResetToOriginalPosition();
+    }
+
+    private void ClearDrag()
+    {
+        dragPointerId = null;
+        if (canvasGroup != null)
+        {
+            canvasGroup.blocksRaycasts = true;
+        }
     }
 
     private bool CanDrag()

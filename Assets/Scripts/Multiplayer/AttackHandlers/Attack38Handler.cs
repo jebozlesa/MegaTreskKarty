@@ -17,6 +17,13 @@ public class Attack38Handler
         yield return showDialog($"{attacker.cardName} uses Marxism");
         yield return animations.PlayMarxismAnimation(attacker.transform);
 
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "inspired")
         {
             yield return showDialog($"{attacker.cardName} explains Marxism and grows more persuasive");

@@ -430,8 +430,7 @@ public class AttackAnimations : MonoBehaviour
                 imageSize: new Vector2(250, 250),
                 duration: 1f,
                 startSound: startSound,
-                initialRotation: 0f, // napr. -15 stupňov na začiatku
-                finalRotation: 0f     // napr. 15 stupňov na konci
+                rotateTowardsTarget: false
             )
         );
     }
@@ -842,7 +841,8 @@ public class AttackAnimations : MonoBehaviour
                 arrowImageSize: new Vector2(250f, 250f), // Veľkosť obrázka šípu
                 arrowCount: 3, // Počet šípov
                 arrowInterval: 0.2f, // Interval medzi šípmi
-                arrowFlightDuration: 0.3f // Čas letu šípu
+                arrowFlightDuration: 0.3f, // Čas letu šípu
+                keepSourceUpright: true
             )
         );
     }

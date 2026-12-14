@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 /// <summary>
 /// Attack ID 65: Illusion
-/// No damage. Always grants the attacker CHA +1 and confuses the defender unless already confused.
+/// Always grants the attacker CHA +1. Confuses awake defenders who are not already confused.
 /// Shared stat/effect playback owns the actual stat mutation and icon updates.
 /// </summary>
 public class Attack65Handler
@@ -22,6 +22,13 @@ public class Attack65Handler
     {
         yield return showDialog($"{attacker.cardName} uses Illusion");
         yield return animations.PlayIllusionAnimation(attacker.transform, Random.Range(0, 5));
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
+
         if (attackResult == "confused")
         {
             yield return animations.PlayConfusionStartAnimation(defender.transform);

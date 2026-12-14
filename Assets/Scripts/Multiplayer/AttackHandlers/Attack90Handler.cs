@@ -21,6 +21,11 @@ public class Attack90Handler
 
         switch (attackResult)
         {
+            case "target-asleep":
+                yield return animations.PlayAnimationNotEffective(defender.transform);
+                yield return showDialog($"{defender.cardName} is asleep");
+                yield break;
+
             case "interested":
                 yield return animations.PlayAnimationImpressed(defender.transform);
                 yield return showDialog($"{defender.cardName} is interested in philosophy");

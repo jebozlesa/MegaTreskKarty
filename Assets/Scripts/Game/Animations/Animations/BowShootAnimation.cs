@@ -6,7 +6,21 @@ public class BowShootAnimation : MonoBehaviour
 {
     public Canvas canvas; // Referencia na váš Canvas
 
-    public IEnumerator StartShootAnimation(Sprite bowSprite, Sprite arrowSprite, Transform shooterCard, Transform targetCard, Vector2 imageSize, float duration, AudioClip shootSound = null, bool showHitImage = true, bool rotateToTarget = true, Vector2 arrowImageSize = default, int arrowCount = 1, float arrowInterval = 0.2f, float arrowFlightDuration = 0.5f)
+    public IEnumerator StartShootAnimation(
+        Sprite bowSprite,
+        Sprite arrowSprite,
+        Transform shooterCard,
+        Transform targetCard,
+        Vector2 imageSize,
+        float duration,
+        AudioClip shootSound = null,
+        bool showHitImage = true,
+        bool rotateToTarget = true,
+        Vector2 arrowImageSize = default,
+        int arrowCount = 1,
+        float arrowInterval = 0.2f,
+        float arrowFlightDuration = 0.5f,
+        bool keepSourceUpright = false)
 {
     if (shootSound)
     {
@@ -25,7 +39,7 @@ public class BowShootAnimation : MonoBehaviour
     bowImageObject.transform.position = shooterCard.position;
 
     // Otočenie luku smerom k cieľu
-    if (rotateToTarget)
+    if (rotateToTarget && !keepSourceUpright)
     {
         bowImageObject.transform.up = targetCard.position - shooterCard.position;
     }

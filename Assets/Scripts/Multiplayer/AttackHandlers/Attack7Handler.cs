@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using TMPro;
 
 /// <summary>
 /// Attack ID 7: CarHit
@@ -27,35 +26,8 @@ public class Attack7Handler
     {
         yield return showDialog($"{attacker.cardName} uses CarHit!");
         yield return animations.PlayCarHitAnimation(attacker.transform, defender.transform);
-        
-        // [OK] Play BOTH damage animations SIMULTANEOUSLY (parallel coroutines)
-        if (damage > 0 && cardAnimator != null)
-        {
-            attacker.StartCoroutine(cardAnimator.AnimateDamage(defender, damage));
-        }
-        
-        if (attackerSelfDamage > 0 && cardAnimator != null)
-        {
-            attacker.StartCoroutine(cardAnimator.AnimateDamage(attacker, attackerSelfDamage));
-        }
-        
-        // Wait for animations to complete
-        yield return new WaitForSeconds(0.5f);
-        
-        // [OK] Apply damage to BOTH cards SIMULTANEOUSLY (AFTER animations)
-        if (damage > 0)
-        {
-            BattleValuePlayback.ApplyDamage(defender, damage);
-        }
-        
-        if (attackerSelfDamage > 0)
-        {
-            BattleValuePlayback.ApplyDamage(attacker, attackerSelfDamage);
-        }
-        
-        // [OK] Update HP bars AFTER damage application
-        BattleValuePlayback.SyncHealthBar(attacker, isMyAttack, playerLifeBar, enemyLifeBar);
-        BattleValuePlayback.SyncHealthBar(defender, !isMyAttack, playerLifeBar, enemyLifeBar);
+        yield return BattleValuePlayback.PlaySimultaneousDamage(
+            attacker, defender, damage, attackerSelfDamage, isMyAttack, cardAnimator, playerLifeBar, enemyLifeBar);
         
         yield return showDialog($"Tresk! hit by {attacker.cardName}'s car");
         

@@ -358,7 +358,7 @@ public class LeaderboardRuntimeTests
         StringAssert.Contains("mode: mp", scene);
         StringAssert.Contains("mode: rr", scene);
         string bushidoMeta = File.ReadAllText(Path.Combine(
-            Application.dataPath, "Resources", "Backgrounds", "libraryBushido.png.meta"));
+            Application.dataPath, "Resources", "Backgrounds", "Library", "libraryBushido.png.meta"));
         Match bushidoGuid = Regex.Match(bushidoMeta, @"(?m)^guid:\s*(?<value>\S+)");
         Assert.IsTrue(bushidoGuid.Success);
         StringAssert.IsMatch(

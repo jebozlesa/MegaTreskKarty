@@ -4,8 +4,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
-using Mono.Data.Sqlite;
-using System.Data;
 using System;
 
 public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUpHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
@@ -123,32 +121,17 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
     private bool isRecycleInFlight;
     private Album albumController;
 
-    public string connectionString;
-
     public TMP_Text attNameText;
-    // public TMP_Text attDescriptionTextOld;
-    // public TMP_Text attAttributesText;
-    // public TMP_Text attSpecialText;
-    public TMP_Text attPlayerText;
-    public TMP_Text attPlayerSpecialText;
-    public TMP_Text attEnemyText;
-    public TMP_Text attEnemySpecialText;
-    public TMP_Text attAccurancyText;
-    public TMP_Text attDurationText;
-    public TMP_Text attPlayerAttributesText;
-    public TMP_Text attEnemyAttributesText;
     public TMP_Text attDescriptionText;
     public Image attackIcon;
 
 
     public int currentAttackIndex = 1;
-    private int displayedAttack;
 
     //public GameObject tutorial;
 
     void Start()
     {
-        connectionString = $"URI=file:{Database.Instance.GetDatabasePath()}";
         backSideAttributes.SetActive(false);
         backSideDescription.SetActive(false);
 
@@ -229,17 +212,6 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         storyText.color = color;
 
         attNameText.color = color;
-        // attDescriptionTextOld.color = color;
-        // attAttributesText.color = color;
-        // attSpecialText.color = color;
-        attPlayerText.color = color;
-        attPlayerSpecialText.color = color;
-        attEnemyText.color = color;
-        attEnemySpecialText.color = color;
-        attAccurancyText.color = color;
-        attDurationText.color = color;
-        attPlayerAttributesText.color = color;
-        attEnemyAttributesText.color = color;
         attDescriptionText.color = color;
 
     }
@@ -324,7 +296,6 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         string requestId = Guid.NewGuid().ToString();
         Debug.LogWarning($"[CardRecycle] Server recycle requested: player={playerId}, card={cardId}, requestId={requestId}");
 
-        SceneLoadingOverlay.SetMessage("RECYCLING...");
         SceneLoadingOverlay.Show();
 
         var recycleTask = OnlineActionGate.AwaitResponseAsync(cardRecycleService.RecycleCardAsync(playerId, cardId, requestId));
@@ -467,59 +438,35 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         {
             case 1:
                 LoadAttackData(attack1);
-                displayedAttack = attack1;
                 break;
             case 2:
                 LoadAttackData(attack2);
-                displayedAttack = attack2;
                 break;
             case 3:
                 LoadAttackData(attack3);
-                displayedAttack = attack3;
                 break;
             case 4:
                 LoadAttackData(attack4);
-                displayedAttack = attack4;
                 break;
         }
     }
 
     public void LoadAttackData(int attackID)
     {
-        using (IDbConnection dbConnection = new SqliteConnection(connectionString))
+        if (LibraryAttackCatalog.TryGet(attackID, out var entry))
         {
-            dbConnection.Open();
-
-            using (IDbCommand dbCommand = dbConnection.CreateCommand())
-            {
-                dbCommand.CommandText = $"SELECT * FROM Attacks WHERE AttackID = {attackID}";
-                using (IDataReader reader = dbCommand.ExecuteReader())
-                {
-                    if (reader.Read())
-                    {
-                        attNameText.text = reader["AttackName"].ToString();
-                        // attDescriptionTextOld.text = "Description: " + reader["Description"].ToString();
-                        // attAttributesText.text = "Attributes: " + reader["Attributes"].ToString();
-                        // attSpecialText.text = "Special: " + reader["Special"].ToString();
-                        attPlayerText.text = "Player: " + reader["Player"].ToString();
-                        attPlayerSpecialText.text = "Special: " + reader["PlayerSpecial"].ToString();
-                        attEnemyText.text = "Enemy: " + reader["Enemy"].ToString();
-                        attEnemySpecialText.text = "Special: " + reader["EnemySpecial"].ToString();
-                        attAccurancyText.text = "Accurancy: " + reader["Accurancy"].ToString();
-                        attDurationText.text = "Duration: " + reader["Duration"].ToString() + " R";
-                        attPlayerAttributesText.text = "Player Attributes: " + reader["PlayerAttributes"].ToString();
-                        attEnemyAttributesText.text = "Enemy Attributes: " + reader["EnemyAttributes"].ToString();
-                        attDescriptionText.text = "Description: " + reader["Description"].ToString();
-
-                        attackIcon.sprite = Resources.Load<Sprite>("Game/Animations/" + reader["Icon"].ToString());
-                    }
-                    else
-                    {
-                        Debug.LogError($"No attack data found for AttackID: {attackID}");
-                    }
-                }
-            }
+            attNameText.text = AttackRegistry.GetAttackName(attackID);
+            attDescriptionText.text = entry.description;
+            attackIcon.sprite = Resources.Load<Sprite>("Game/Animations/" + entry.icon);
         }
+        else
+        {
+            attNameText.text = "Attack unavailable";
+            attDescriptionText.text = "No details for this attack.";
+            attackIcon.sprite = null;
+        }
+
+        attackIcon.enabled = attackIcon.sprite != null;
     }
 
 
@@ -696,8 +643,8 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         if (isZoomed)
         {
             AudioManager.Instance.PlayCardZoomOutSound();
-            LoadAttackData(attack1); // Načítajte údaje o prvom útoku hráča podľa ID útoku
-            displayedAttack = attack1;
+            currentAttackIndex = 1;
+            LoadAttackData(attack1);
             backSideAttack.SetActive(true);
             frontSide.SetActive(false);
             backSideAttributes.SetActive(false);
@@ -869,7 +816,6 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         if (attacks)
         {
             currentAttackIndex = 1;
-            displayedAttack = attack1;
             LoadAttackData(attack1);
         }
     }

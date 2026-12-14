@@ -26,6 +26,38 @@ public static class BattleValuePlayback
         SyncHealthBar(card, isMyCard, playerLifeBar, enemyLifeBar);
     }
 
+    public static IEnumerator PlaySimultaneousDamage(
+        Kard attacker,
+        Kard defender,
+        int damage,
+        int attackerSelfDamage,
+        bool isMyAttack,
+        MultiplayerCardAnimator cardAnimator,
+        HealthBar playerLifeBar,
+        HealthBar enemyLifeBar
+    )
+    {
+        if (damage <= 0 && attackerSelfDamage <= 0) yield break;
+
+        // Start both reactions before waiting for either card.
+        Coroutine targetHit = null;
+        Coroutine selfHit = null;
+        if (cardAnimator != null)
+        {
+            if (damage > 0) targetHit = cardAnimator.StartCoroutine(cardAnimator.AnimateDamage(defender, damage));
+            if (attackerSelfDamage > 0)
+                selfHit = cardAnimator.StartCoroutine(cardAnimator.AnimateDamage(attacker, attackerSelfDamage));
+        }
+
+        if (targetHit != null) yield return targetHit;
+        if (selfHit != null) yield return selfHit;
+
+        ApplyDamage(defender, damage);
+        ApplyDamage(attacker, attackerSelfDamage);
+        SyncHealthBar(attacker, isMyAttack, playerLifeBar, enemyLifeBar);
+        SyncHealthBar(defender, !isMyAttack, playerLifeBar, enemyLifeBar);
+    }
+
     public static IEnumerator PlayHeal(
         Kard card,
         int healAmount,

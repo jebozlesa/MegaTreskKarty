@@ -98,9 +98,12 @@ public class TutorialOnboardingRegressionTests
             Type marketType = RuntimeType("MarketplaceManager");
             Component manager = root.AddComponent(marketType);
             GameObject confirmation = AddUi<Image>(root, "Confirmation").gameObject;
+            GameObject insufficientBalance = AddUi<Image>(root, "Insufficient balance").gameObject;
             confirmation.SetActive(false);
+            insufficientBalance.SetActive(false);
             marketType.GetField("marketplaceTutorialController").SetValue(manager, tutorial);
             marketType.GetField("purchaseConfirmationPanel").SetValue(manager, confirmation);
+            marketType.GetField("insolvencyPanel").SetValue(manager, insufficientBalance);
             object state = JsonUtility.FromJson("{\"success\":true,\"gates\":{\"needsFirstPack\":true}}", RuntimeType("TutorialStateResponse"));
             object gates = state.GetType().GetField("gates").GetValue(state);
             gates.GetType().GetField("requiredFirstPackIndex").SetValue(gates, 0);
@@ -122,6 +125,22 @@ public class TutorialOnboardingRegressionTests
             MethodInfo buy = marketType.GetMethod("StartGenerateCardPack");
             buy.Invoke(manager, new object[] { 1 });
             Assert.IsFalse(confirmation.activeSelf);
+
+            FieldInfo balanceKnown = marketType.GetField("hasCurrencyBalance", privateInstance);
+            balanceKnown.SetValue(manager, true);
+            buy.Invoke(manager, new object[] { 0 });
+            Assert.IsTrue(insufficientBalance.activeSelf);
+            Assert.IsFalse(confirmation.activeSelf);
+            Assert.IsFalse(dimmer.gameObject.activeSelf, "The tutorial dimmer must release input to the balance notice.");
+            Assert.IsFalse(warriors.interactable);
+            Assert.IsFalse(other.interactable);
+            marketType.GetMethod("CloseInsolvencyPanel").Invoke(manager, null);
+            Assert.IsFalse(insufficientBalance.activeSelf);
+            Assert.IsTrue(dimmer.gameObject.activeSelf);
+            Assert.IsTrue(warriors.interactable);
+            Assert.IsFalse(other.interactable);
+
+            balanceKnown.SetValue(manager, false);
             buy.Invoke(manager, new object[] { 0 });
             Assert.IsTrue(confirmation.activeSelf);
             Assert.IsFalse(dimmer.gameObject.activeSelf);
@@ -284,6 +303,9 @@ public class TutorialOnboardingRegressionTests
         confirmation.transform.SetParent(root.transform);
         var popup = new GameObject("Connectivity notice");
         popup.transform.SetParent(root.transform);
+        var artworkRect = new Rect(0, 0, 1, 1);
+        Sprite firstArtwork = Sprite.Create(Texture2D.whiteTexture, artworkRect, Vector2.zero);
+        Sprite secondArtwork = Sprite.Create(Texture2D.whiteTexture, artworkRect, Vector2.zero);
         try
         {
             Component dialog = popup.AddComponent(RuntimeType("ConfirmDialogController"));
@@ -296,9 +318,32 @@ public class TutorialOnboardingRegressionTests
             Type marketplace = RuntimeType("MarketplaceManager");
             Component manager = root.AddComponent(marketplace);
             marketplace.GetField("purchaseConfirmationPanel").SetValue(manager, confirmation);
+            var balanceObject = new GameObject("Balance", typeof(RectTransform));
+            balanceObject.transform.SetParent(root.transform, false);
+            Component balance = balanceObject.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true));
+            PropertyInfo balanceText = balance.GetType().GetProperty("text");
+            balanceText.SetValue(balance, "20");
+            marketplace.GetField("loveValue").SetValue(manager, balance);
+            marketplace.GetField("hasCurrencyBalance", privateInstance).SetValue(manager, true);
+            marketplace.GetField("currentCurrencyBalance", privateInstance).SetValue(manager, 20);
+            Image preview = AddUi<Image>(confirmation, "Selected Pack Artwork");
+            marketplace.GetField("purchasePackPreview", privateInstance).SetValue(manager, preview);
+            var clientPacks = (System.Collections.IList)marketplace.GetField("clientPackPrices").GetValue(manager);
+            AssignArtwork(clientPacks[0], firstArtwork);
+            AssignArtwork(clientPacks[1], secondArtwork);
+
             confirmation.SetActive(false);
+            foreach (int unavailable in new[] { 4, 5, 6, 99 })
+            {
+                marketplace.GetMethod("StartGenerateCardPack").Invoke(manager, new object[] { unavailable });
+                Assert.IsFalse(confirmation.activeSelf);
+                Assert.AreEqual(-1, marketplace.GetField("pendingPackIndex", privateInstance).GetValue(manager));
+            }
             marketplace.GetMethod("StartGenerateCardPack").Invoke(manager, new object[] { 0 });
             Assert.IsTrue(confirmation.activeSelf);
+            Assert.IsTrue(preview.enabled);
+            Assert.AreSame(firstArtwork, preview.sprite);
+            Assert.AreEqual("20", balanceText.GetValue(balance));
 
             offline = true;
             marketplace.GetMethod("ConfirmPendingPackPurchase").Invoke(manager, null);
@@ -306,13 +351,36 @@ public class TutorialOnboardingRegressionTests
             Assert.IsTrue(confirmation.activeSelf);
             Assert.AreEqual(0, marketplace.GetField("pendingPackIndex", privateInstance).GetValue(manager));
             Assert.IsFalse((bool)marketplace.GetField("isPurchasingPack", privateInstance).GetValue(manager));
+            Assert.AreSame(firstArtwork, preview.sprite);
+            Assert.AreEqual("20", balanceText.GetValue(balance));
             dialog.GetType().GetMethod("Confirm").Invoke(dialog, null);
             Assert.IsTrue(confirmation.activeSelf);
             Assert.IsFalse(popup.activeSelf);
+
+            marketplace.GetMethod("CancelPendingPackPurchase").Invoke(manager, null);
+            Assert.IsFalse(confirmation.activeSelf);
+            Assert.IsFalse(preview.enabled);
+            Assert.IsNull(preview.sprite);
+            Assert.AreEqual("20", balanceText.GetValue(balance));
+
+            offline = false;
+            marketplace.GetMethod("StartGenerateCardPack").Invoke(manager, new object[] { 1 });
+            Assert.IsTrue(confirmation.activeSelf);
+            Assert.IsTrue(preview.enabled);
+            Assert.AreSame(secondArtwork, preview.sprite);
         }
         finally
         {
             UnityEngine.Object.DestroyImmediate(root);
+            UnityEngine.Object.DestroyImmediate(firstArtwork);
+            UnityEngine.Object.DestroyImmediate(secondArtwork);
+        }
+
+        void AssignArtwork(object pack, Sprite sprite)
+        {
+            Image source = AddUi<Image>(root, "Shop Pack");
+            source.sprite = sprite;
+            pack.GetType().GetField("shopArtwork").SetValue(pack, source);
         }
     }
 
@@ -556,6 +624,33 @@ public class TutorialOnboardingRegressionTests
         StringAssert.DoesNotContain("m_Name: TutorialPanel2Btn", scene);
         StringAssert.DoesNotContain("m_Name: TutorialPanel3Btn", scene);
         StringAssert.DoesNotContain("m_Name: TutorialPanel4Btn", scene);
+    }
+
+    [Test]
+    public void MainMenuScene_TutorialBackdropStretchesOutsideTheFittedContent()
+    {
+        string scene = ReadAsset("Scenes", "Main.unity").Replace("\r\n", "\n");
+        string canvas = ReadYamlObject(scene, "--- !u!224 &870165827\n");
+        string overlayId = ReadReferencedFileId(scene, "instructionOverlay");
+        string overlay = ReadYamlObject(scene, "--- !u!1 &" + overlayId + "\n");
+        string overlayRectId = ReadReferencedFileId(overlay, "component");
+        string overlayRect = ReadYamlObject(scene, "--- !u!224 &" + overlayRectId + "\n");
+
+        StringAssert.Contains("m_IsActive: 0", overlay);
+        StringAssert.Contains("m_Father: {fileID: 870165827}", overlayRect);
+        StringAssert.Contains("m_AnchorMin: {x: 0, y: 0}", overlayRect);
+        StringAssert.Contains("m_AnchorMax: {x: 1, y: 1}", overlayRect);
+        StringAssert.Contains("m_AnchoredPosition: {x: 0, y: 0}", overlayRect);
+        StringAssert.Contains("m_SizeDelta: {x: 0, y: 0}", overlayRect);
+        StringAssert.Contains("- {fileID: " + overlayRectId + "}", canvas);
+
+        string[] panels = { "259175087", "1235295144", "707984850", "1958337534" };
+        string contentId = ReadReferencedFileId(ReadYamlObject(scene, "--- !u!224 &" + panels[0] + "\n"), "m_Father");
+        string content = ReadYamlObject(scene, "--- !u!224 &" + contentId + "\n");
+        string safeArea = ReadYamlObject(scene, "--- !u!224 &" + ReadReferencedFileId(content, "m_Father") + "\n");
+        StringAssert.Contains("m_Father: {fileID: " + overlayRectId + "}", safeArea);
+        foreach (string panelId in panels)
+            StringAssert.Contains("- {fileID: " + panelId + "}", content);
     }
 
     private static string ReadScript(params string[] pathParts)

@@ -15,12 +15,20 @@ public class Attack4Handler
         Kard defender,
         AttackAnimations animations,
         System.Func<string, IEnumerator> showDialog,
-        List<Dictionary<string, object>> effectsApplied = null)
+        List<Dictionary<string, object>> effectsApplied = null,
+        string attackResult = null)
     {
         yield return showDialog($"{attacker.cardName} uses Forgiveness!");
         yield return animations.PlayForgivenessAnimation(attacker.transform);
         Debug.LogWarning($"[FORGIVENESS] {attacker.cardName} -> {defender.cardName}: pending stat/effect playback from server contract");
         yield return showDialog($"{attacker.cardName} forgives your heresy");
+
+        if (attackResult == "target-asleep")
+        {
+            yield return animations.PlayAnimationNotEffective(defender.transform);
+            yield return showDialog($"{defender.cardName} is asleep");
+            yield break;
+        }
 
         if (effectsApplied != null && effectsApplied.Count > 0)
         {
