@@ -7,6 +7,7 @@ using System;
 public class GeneratedCard
 {
     public string CardID;
+    public string CreatedAt;
     public int StyleID;
     public string PersonName;
     public int Level;

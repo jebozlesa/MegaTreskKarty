@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -8,7 +9,10 @@ using System;
 
 public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUpHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
+    private const string LegacyCreationDate = "21.12.2012";
+
     public string cardId;
+    public string createdAt;
     public int styleId;
     public string cardName;
     public int experience;
@@ -65,6 +69,7 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
     private bool isZoomed = false;
     public GameObject zoomedCardHolder;
     private GameObject originalParent;
+    private GameObject zoomedLibrarySlot;
 
     private static Card currentZoomedCard = null;
     public static bool IsAnyCardDetailOpen => currentZoomedCard != null;
@@ -106,7 +111,6 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
     public TMP_Text creationDateText;
 
     public Image recycleButtonImg;
-    public TMP_Text recycleButtonText;
 
     Color32 color_green = new Color32(0, 255, 0, 255);
     Color32 color_red = new Color32(255, 0, 0, 255);
@@ -199,6 +203,11 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
 
         cardIdText.text = cardId;
         styleIdText.text = "Style: " + styleId;
+        string creationDate = DateTimeOffset.TryParse(createdAt, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out DateTimeOffset timestamp)
+            ? timestamp.UtcDateTime.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+            : LegacyCreationDate;
+        creationDateText.text = $"created: {creationDate}";
 
 
         cardIdText.color = color;
@@ -207,7 +216,6 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         creationDateText.color = color;
 
         recycleButtonImg.color = ChangeAlpha(color, 80);
-        recycleButtonText.color = color;
 
         storyText.color = color;
 
@@ -768,6 +776,12 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         {
             originalParent = transform.parent.gameObject;
             originalSiblingIndex = transform.GetSiblingIndex();
+            if (albumController != null && originalParent == albumController.content)
+            {
+                zoomedLibrarySlot = new GameObject("Zoomed card slot", typeof(RectTransform));
+                zoomedLibrarySlot.transform.SetParent(originalParent.transform, false);
+                zoomedLibrarySlot.transform.SetSiblingIndex(originalSiblingIndex);
+            }
             transform.SetParent(zoomedCardHolder.transform);
             transform.localPosition = Vector3.zero;
             transform.localScale = new Vector3(3f, 3f, 3f);
@@ -787,9 +801,13 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         if (isZoomed)
         {
             Debug.LogWarning($"[CardDetail] CloseDetail: {BuildDetailLogContext()}");
+            int siblingIndex = zoomedLibrarySlot != null
+                ? zoomedLibrarySlot.transform.GetSiblingIndex()
+                : originalSiblingIndex;
+            ReleaseZoomedLibrarySlot();
             transform.SetParent(originalParent.transform);
             transform.localScale = new Vector3(1f, 1f, 1f);
-            transform.SetSiblingIndex(originalSiblingIndex);
+            transform.SetSiblingIndex(siblingIndex);
             currentZoomedCard = null;
             isZoomed = false;
             frontSide.SetActive(true);
@@ -800,6 +818,16 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
             // Hide the deck panel
             deckPanel.SetActive(false);
         }
+    }
+
+    private void OnDestroy() => ReleaseZoomedLibrarySlot();
+
+    private void ReleaseZoomedLibrarySlot()
+    {
+        if (zoomedLibrarySlot == null) return;
+        zoomedLibrarySlot.SetActive(false);
+        Destroy(zoomedLibrarySlot);
+        zoomedLibrarySlot = null;
     }
 
     public void RestoreTutorialView(string stepId)

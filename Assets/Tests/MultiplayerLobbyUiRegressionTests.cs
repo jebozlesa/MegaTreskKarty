@@ -54,6 +54,47 @@ public class MultiplayerLobbyUiRegressionTests
     }
 
     [Test]
+    public void ActiveMatchCountShowsZeroAndUpdatesWithoutAffectingMatchmaking()
+    {
+        Component lobby = CreateLobbyComponent();
+        GameObject panel = new GameObject("ActiveMatchCountPanel");
+        createdObjects.Add(panel);
+        Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
+        Component label = panel.AddComponent(textType);
+        SetPrivateField(lobby, "activeMatchCountPanel", panel);
+        SetPrivateField(lobby, "activeMatchCountText", label);
+        panel.SetActive(false);
+
+        InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":0}");
+        Assert.IsTrue(panel.activeSelf);
+        Assert.AreEqual("ACTIVE MATCHES: 0", ReadTextProperty(label));
+        InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":7}");
+        Assert.AreEqual("ACTIVE MATCHES: 7", ReadTextProperty(label));
+
+        InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":false}");
+        Assert.IsFalse(panel.activeSelf);
+        var state = lobby.GetType().GetField("matchmakingState", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.AreEqual("Idle", state.GetValue(lobby).ToString());
+
+        SetPrivateField(lobby, "applicationPaused", true);
+        InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":8}");
+        Assert.IsFalse(panel.activeSelf);
+    }
+
+    [Test]
+    public void ActiveMatchCountWaitsThirtySecondsAndSkipsAnInflightRequest()
+    {
+        Component lobby = CreateLobbyComponent();
+        SetPrivateField(lobby, "activeMatchCountPending", true);
+        var refresh = (System.Collections.IEnumerator)InvokePrivate(lobby, "RefreshActiveMatchCount");
+
+        Assert.IsTrue(refresh.MoveNext());
+        Assert.AreEqual(30f, ((WaitForSecondsRealtime)refresh.Current).waitTime);
+        Assert.IsTrue(refresh.MoveNext());
+        Assert.AreEqual(30f, ((WaitForSecondsRealtime)refresh.Current).waitTime);
+    }
+
+    [Test]
     public void LobbyConnectUsesTmpPrefabWithoutLegacyRuntimeFallback()
     {
         Component lobby = CreateLobbyComponent();

@@ -263,6 +263,7 @@ public class Album : MonoBehaviour
 
             GameObject novaKarta = Instantiate(kartaPrefab, transform);
             novaKarta.GetComponent<Card>().cardId = cardData.CardID;
+            novaKarta.GetComponent<Card>().createdAt = cardData.CreatedAt;
             novaKarta.GetComponent<Card>().styleId = cardData.StyleID;
             novaKarta.GetComponent<Card>().styleId = cardData.StyleID;
             novaKarta.GetComponent<Card>().level = cardData.Level;

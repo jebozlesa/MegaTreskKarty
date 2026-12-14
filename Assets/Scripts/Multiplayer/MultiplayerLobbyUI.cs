@@ -25,11 +25,18 @@ public class MultiplayerLobbyUI : MonoBehaviour
     [SerializeField] private GameObject waitingTimerPanel;
     [SerializeField] private TMP_Text waitingTimerText;
 
+    [Header("Active Matches")]
+    [SerializeField] private GameObject activeMatchCountPanel;
+    [SerializeField] private TMP_Text activeMatchCountText;
+
     private string playerId;
     private string ownedRoomCode;
     private Coroutine waitForOpponentCoroutine;
     private Coroutine waitingHeartbeatCoroutine;
     private const float WaitingHeartbeatInterval = 5f;
+    private const float ActiveMatchCountInterval = 30f;
+    private Coroutine activeMatchCountCoroutine;
+    private bool activeMatchCountPending;
     private double waitingStartedAt;
     private int displayedWaitingSeconds = -1;
     private int waitingPresenceVersion;
@@ -57,6 +64,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
         else ReconcileExistingRoom();
         TryShowPendingMissingRoomNotice();
         serverFunctionsManager.CleanupRooms();
+        StartActiveMatchCountRefresh();
     }
 
     private void OnDestroy()
@@ -71,6 +79,60 @@ public class MultiplayerLobbyUI : MonoBehaviour
         if (waitingTimerPanel != null && waitingTimerPanel.activeSelf)
             RefreshWaitingTimer();
     }
+
+    private void StartActiveMatchCountRefresh()
+    {
+        if (activeMatchCountCoroutine == null && activeMatchCountText != null && activeMatchCountPanel != null
+            && serverFunctionsManager != null && isActiveAndEnabled && !applicationPaused && !string.IsNullOrEmpty(playerId)
+            && matchmakingState != MatchmakingState.Starting)
+            activeMatchCountCoroutine = StartCoroutine(RefreshActiveMatchCount());
+    }
+
+    private void StopActiveMatchCountRefresh()
+    {
+        if (activeMatchCountCoroutine != null)
+        {
+            StopCoroutine(activeMatchCountCoroutine);
+            activeMatchCountCoroutine = null;
+        }
+        if (activeMatchCountPanel != null) activeMatchCountPanel.SetActive(false);
+    }
+
+    private IEnumerator RefreshActiveMatchCount()
+    {
+        var interval = new WaitForSecondsRealtime(ActiveMatchCountInterval);
+        while (matchmakingState != MatchmakingState.Starting)
+        {
+            if (!activeMatchCountPending && Application.internetReachability != NetworkReachability.NotReachable)
+            {
+                activeMatchCountPending = true;
+                serverFunctionsManager.GetActiveMatchCount(result => ApplyActiveMatchCount(result?.FunctionResult));
+            }
+            else if (!activeMatchCountPending)
+                activeMatchCountPanel.SetActive(false);
+            yield return interval;
+        }
+    }
+
+    private void ApplyActiveMatchCount(object response)
+    {
+        activeMatchCountPending = false;
+        if (this == null || !isActiveAndEnabled || applicationPaused || matchmakingState == MatchmakingState.Starting) return;
+
+        JObject data = ParseResponse(response);
+        JToken count = data?["activeMatchCount"];
+        if (data?["success"]?.Type == JTokenType.Boolean && data["success"].Value<bool>()
+            && count?.Type == JTokenType.Integer && int.TryParse(count.ToString(), out int total) && total >= 0)
+        {
+            activeMatchCountText.text = $"ACTIVE MATCHES: {total}";
+            activeMatchCountPanel.SetActive(true);
+        }
+        else activeMatchCountPanel.SetActive(false);
+    }
+
+    private void OnEnable() => StartActiveMatchCountRefresh();
+
+    private void OnDisable() => StopActiveMatchCountRefresh();
 
     private void RefreshWaitingTimer()
     {
@@ -341,6 +403,8 @@ public class MultiplayerLobbyUI : MonoBehaviour
     private void OnApplicationPause(bool paused)
     {
         applicationPaused = paused;
+        if (paused) StopActiveMatchCountRefresh();
+        else StartActiveMatchCountRefresh();
         if (paused)
         {
             if (matchmakingState != MatchmakingState.Waiting && !waitingResumeRequired) return;
@@ -561,6 +625,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
     private void StartConfirmedBattle(int version)
     {
         StopWaiting();
+        StopActiveMatchCountRefresh();
         waitingResumeRequired = false;
         cancelRequested = false;
         retryReconciliation = false;

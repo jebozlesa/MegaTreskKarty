@@ -31,7 +31,7 @@
     {"id":29,"icon":"diplomacy","description":"Slightly lower the target's Defense. Higher Charisma makes a larger drop more likely.\n\nUses: Few, rising slowly with Charisma."},
     {"id":30,"icon":"siege","description":"Gain a large Defense bonus while building this turn and next. Then strike for moderate to heavy damage. The bonus ends when the siege resolves or is canceled.\n\nUses: Few, rising slowly with Defense."},
     {"id":32,"icon":"tomahawk","description":"Deal damage based on your Attack and the target's Defense. Strength helps you deal extra damage and Knowledge helps inflict Bleed.\n\nUses: Many, rising quickly with Strength."},
-    {"id":33,"icon":"upinsmoke1","description":"Randomly raise or lower both fighters' Strength, Attack, Defense, Charisma and Knowledge. Your own stats shift by less.\n\nUses: Few, rising slowly with Charisma."},
+    {"id":33,"icon":"upinsmoke1","description":"Randomly raise or lower all stats on both fighters. Your own stats shift by less.\n\nUses: Few, rising slowly with Charisma."},
     {"id":34,"icon":"recurvebowIcon","description":"Deal moderate damage on a hit. Higher Strength improves your aim.\n\nUses: Many, rising quickly with Speed."},
     {"id":35,"icon":"fury","description":"Temporarily boost Strength and greatly raise Attack while lowering Defense.\n\nUses: Few, rising slowly with Attack."},
     {"id":36,"icon":"guerilla1","description":"Deal variable damage that grows with Knowledge. Higher Defense helps you slightly lower the target's Attack and Defense.\n\nUses: Few, rising slowly with Knowledge."},

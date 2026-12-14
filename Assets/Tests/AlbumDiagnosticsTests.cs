@@ -13,6 +13,96 @@ using Object = UnityEngine.Object;
 
 public class AlbumDiagnosticsTests
 {
+    [TestCase("2026-12-15T00:15:00+01:00", "created: 14.12.2026")]
+    [TestCase(null, "created: 21.12.2012")]
+    [TestCase("unknown", "created: 21.12.2012")]
+    public void CardInfoDisplaysTheStoredUtcDateOrTheLegacyDate(string createdAt, string expected)
+    {
+        Type assets = Type.GetType("UnityEditor.AssetDatabase, UnityEditor.CoreModule", true);
+        var loadPrefab = assets.GetMethod("LoadAssetAtPath", new[] { typeof(string), typeof(Type) });
+        var prefab = (GameObject)loadPrefab.Invoke(null, new object[] { "Assets/Prefabs/AlbumKard.prefab", typeof(GameObject) });
+        var instance = Object.Instantiate(prefab);
+        try
+        {
+            Type cardType = Type.GetType("Card, Assembly-CSharp", true);
+            var card = instance.GetComponent(cardType);
+            cardType.GetField("createdAt").SetValue(card, createdAt);
+            cardType.GetMethod("LoadDetails").Invoke(card, null);
+            var label = (Component)cardType.GetField("creationDateText").GetValue(card);
+            Assert.AreEqual(expected, label.GetType().GetProperty("text").GetValue(label));
+        }
+        finally
+        {
+            Object.DestroyImmediate(instance);
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void FittedLibraryGridKeepsTheLastRowWhileItsCardIsOpen(bool closeDetail)
+    {
+        var root = new GameObject("Library grid test");
+        try
+        {
+            Type albumType = Type.GetType("Album, Assembly-CSharp", true);
+            var album = (Behaviour)root.AddComponent(albumType);
+            album.enabled = false;
+            var content = new GameObject("Content", typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+            content.transform.SetParent(root.transform, false);
+            var rect = (RectTransform)content.transform;
+            rect.sizeDelta = new Vector2(300, 0);
+            var grid = content.GetComponent<GridLayoutGroup>();
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 3;
+            grid.cellSize = new Vector2(100, 100);
+            content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            albumType.GetField("content").SetValue(album, content);
+
+            for (int i = 0; i < 6; i++)
+                new GameObject("Other card", typeof(RectTransform)).transform.SetParent(rect, false);
+
+            Type assets = Type.GetType("UnityEditor.AssetDatabase, UnityEditor.CoreModule", true);
+            var loadPrefab = assets.GetMethod("LoadAssetAtPath", new[] { typeof(string), typeof(Type) });
+            var prefab = (GameObject)loadPrefab.Invoke(null, new object[] { "Assets/Prefabs/AlbumKard.prefab", typeof(GameObject) });
+            Type cardType = Type.GetType("Card, Assembly-CSharp", true);
+            var card = Object.Instantiate(prefab, rect).GetComponent(cardType);
+            var holder = new GameObject("Details", typeof(RectTransform));
+            holder.transform.SetParent(root.transform, false);
+            var deckPanel = new GameObject("Deck panel");
+            deckPanel.transform.SetParent(root.transform, false);
+            cardType.GetField("zoomedCardHolder").SetValue(card, holder);
+            cardType.GetMethod("Initialize").Invoke(card, new object[] { deckPanel, album });
+
+            float Height()
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+                return rect.rect.height;
+            }
+
+            Assert.AreEqual(300f, Height());
+            cardType.GetMethod("ZoomIn").Invoke(card, null);
+            Assert.AreSame(holder.transform, card.transform.parent);
+            Assert.AreEqual(300f, Height(), "The open card must keep its position in the collection.");
+
+            if (closeDetail)
+            {
+                cardType.GetMethod("ZoomOut").Invoke(card, null);
+                Assert.AreSame(rect, card.transform.parent);
+                Assert.AreEqual(6, card.transform.GetSiblingIndex());
+                Assert.AreEqual(300f, Height());
+            }
+            else
+            {
+                Object.DestroyImmediate(card.gameObject);
+                Assert.AreEqual(200f, Height(), "Removing the open card must release its row.");
+            }
+        }
+        finally
+        {
+            Object.DestroyImmediate(root);
+        }
+    }
+
     [Test]
     public async Task OfflineDeckSwipeKeepsTheLastConfirmedDeckSelected()
     {

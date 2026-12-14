@@ -195,6 +195,7 @@ public class DeckManager : MonoBehaviour
         Card deckCard = novaKarta.GetComponent<Card>();
 
         deckCard.cardId = card.CardID;
+        deckCard.createdAt = card.CreatedAt;
         deckCard.styleId = card.StyleID;
         deckCard.cardName = card.PersonName;
         deckCard.health = card.Health;

@@ -184,6 +184,24 @@ public class ServerFunctionsManager : MonoBehaviour
         CallFunction("joinOrCreateRoom", parameters, callback);
     }
 
+    public void GetActiveMatchCount(Action<ExecuteFunctionResult> callback)
+    {
+        if (!CanProcessCallbacks)
+        {
+            callback(null);
+            return;
+        }
+
+        // The lobby count is optional and must not affect the shared network indicator.
+        var request = new ExecuteFunctionRequest
+        {
+            FunctionName = "getActiveMatchCount",
+            FunctionParameter = new { },
+            GeneratePlayStreamEvent = false,
+        };
+        PlayFabCloudScriptAPI.ExecuteFunction(request, callback, _ => callback(null));
+    }
+
     public void GetMatchState(
         string roomCode,
         string playerId,
