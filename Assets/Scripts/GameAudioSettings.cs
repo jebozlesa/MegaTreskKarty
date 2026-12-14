@@ -50,14 +50,14 @@ public static class GameAudioSettings
     public static bool ShouldPlayMusicInScene(string sceneName)
     {
         return !string.IsNullOrEmpty(sceneName)
-            && sceneName != "Game" && sceneName != "Multiplayer"
+            && sceneName != "Login" && sceneName != "Game" && sceneName != "Multiplayer"
             && IsSoundEnabled && IsMusicEnabled
-            && (sceneName == "Login" || HasFinishedOnboarding());
+            && HasFinishedOnboarding();
     }
 
-    public static bool ShouldPlayBackgroundMusic()
+    public static bool ShouldPlayBackgroundMusic(bool tutorialFinalHintReached)
     {
-        return IsSoundEnabled && IsMusicEnabled && HasFinishedOnboarding();
+        return IsSoundEnabled && IsMusicEnabled && (tutorialFinalHintReached || HasFinishedOnboarding());
     }
 
     public static bool HasFinishedOnboarding()

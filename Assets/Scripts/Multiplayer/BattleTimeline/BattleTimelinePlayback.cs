@@ -364,6 +364,11 @@ public static class BattleTimelinePlayback
                 yield return ShowDialog(context, "The blockade holds strong", dialogColor);
                 break;
 
+            case 26:
+                yield return animations.PlayCurseStartAnimation(card.transform);
+                yield return ShowDialog(context, $"{card.cardName} has bad luck attacking", dialogColor);
+                break;
+
             default:
                 yield return ShowDialog(context, $"{card.cardName} cannot attack!", dialogColor);
                 break;

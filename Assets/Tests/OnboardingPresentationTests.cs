@@ -166,7 +166,7 @@ public class OnboardingPresentationTests
     }
 
     [Test]
-    public void NewAccountDefaultsOnAndOnlyBackgroundMusicWaitsForRrCompletion()
+    public void NewAccountDefaultsOnAndMusicRespectsLoginAndRrTutorial()
     {
         const string playerKey = "LoggedInPlayerId";
         const string newPlayer = "onboarding-audio-test-new";
@@ -193,17 +193,19 @@ public class OnboardingPresentationTests
             settings.GetMethod("EnableDefaultsForNewPlayer").Invoke(null, null);
             Assert.IsTrue(ShouldPlay("ShouldPlaySoundEffect"));
             Assert.IsTrue((bool)settings.GetProperty("IsMusicEnabled").GetValue(null));
-            Assert.IsFalse(ShouldPlay("ShouldPlayBackgroundMusic"));
+            Assert.IsFalse(ShouldPlay("ShouldPlayBackgroundMusic", false));
             StoreTutorialState(completed: false);
-            Assert.IsTrue(ShouldPlay("ShouldPlayMusicInScene", "Login"));
+            Assert.IsTrue(ShouldPlay("ShouldPlayBackgroundMusic", true));
+            Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Login"));
             Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Main"));
             Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Marketplace"));
             Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Cards"));
             Assert.IsTrue(ShouldPlay("ShouldPlaySoundEffect"));
 
             StoreTutorialState(completed: true);
-            Assert.IsTrue(ShouldPlay("ShouldPlayBackgroundMusic"));
-            string[] menuScenes = { "Login", "Main", "Settings", "Cards", "Campaign", "Marketplace",
+            Assert.IsTrue(ShouldPlay("ShouldPlayBackgroundMusic", false));
+            Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Login"));
+            string[] menuScenes = { "Main", "Settings", "Cards", "Campaign", "Marketplace",
                 "Leaderboard", "MultiplayerLobby" };
             foreach (string scene in menuScenes)
                 Assert.IsTrue(ShouldPlay("ShouldPlayMusicInScene", scene), scene);
@@ -215,6 +217,7 @@ public class OnboardingPresentationTests
             PlayerPrefs.SetString(playerKey, returningPlayer);
             Assert.IsFalse(ShouldPlay("ShouldPlaySoundEffect"));
             Assert.IsFalse((bool)settings.GetProperty("IsMusicEnabled").GetValue(null));
+            Assert.IsFalse(ShouldPlay("ShouldPlayBackgroundMusic", true));
             Assert.IsFalse(ShouldPlay("ShouldPlayMusicInScene", "Login"));
         }
         finally
@@ -334,6 +337,9 @@ public class OnboardingPresentationTests
 
         changeScene.Invoke(manager, new object[] { "Game" });
         changeScene.Invoke(manager, new object[] { "Login" });
+        Assert.IsNull(playlist.GetValue(manager));
+        Assert.IsNull(source.clip);
+        changeScene.Invoke(manager, new object[] { "Main" });
         object firstPlaylist = playlist.GetValue(manager);
         Assert.IsNotNull(firstPlaylist);
         Assert.IsNull(source.clip, "The first track is delayed.");
@@ -351,7 +357,9 @@ public class OnboardingPresentationTests
         Assert.IsNotNull(playlist.GetValue(manager));
         Assert.AreNotSame(firstPlaylist, playlist.GetValue(manager));
         Assert.IsNull(source.clip, "Returning from battle starts a new delay.");
-        changeScene.Invoke(manager, new object[] { "Game" });
+        changeScene.Invoke(manager, new object[] { "Login" });
+        Assert.IsNull(playlist.GetValue(manager));
+        Assert.IsNull(source.clip);
     }
 
     private static Type RuntimeType(string name) => Type.GetType($"{name}, Assembly-CSharp", true);

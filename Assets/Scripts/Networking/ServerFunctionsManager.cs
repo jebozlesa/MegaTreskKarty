@@ -199,7 +199,20 @@ public class ServerFunctionsManager : MonoBehaviour
             FunctionParameter = new { },
             GeneratePlayStreamEvent = false,
         };
-        PlayFabCloudScriptAPI.ExecuteFunction(request, callback, _ => callback(null));
+        PlayFabCloudScriptAPI.ExecuteFunction(request, result =>
+        {
+            if (result?.Error != null)
+            {
+                Debug.LogWarning($"[Lobby] Active fights unavailable: getActiveMatchCount returned {result.Error.Error}");
+                callback(null);
+                return;
+            }
+            callback(result);
+        }, error =>
+        {
+            Debug.LogWarning($"[Lobby] Active fights unavailable: getActiveMatchCount failed with {error.Error}");
+            callback(null);
+        });
     }
 
     public void GetMatchState(

@@ -111,6 +111,7 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
     public TMP_Text creationDateText;
 
     public Image recycleButtonImg;
+    public TMP_Text recycleButtonText;
 
     Color32 color_green = new Color32(0, 255, 0, 255);
     Color32 color_red = new Color32(255, 0, 0, 255);
@@ -216,6 +217,7 @@ public class Card : MonoBehaviour, IAttackCount, IPointerDownHandler, IPointerUp
         creationDateText.color = color;
 
         recycleButtonImg.color = ChangeAlpha(color, 80);
+        recycleButtonText.color = color;
 
         storyText.color = color;
 

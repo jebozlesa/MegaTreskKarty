@@ -13,7 +13,8 @@ public class Attack43Handler
         Kard defender,
         AttackAnimations animations,
         System.Func<string, IEnumerator> showDialog,
-        List<Dictionary<string, object>> effectsApplied = null)
+        List<Dictionary<string, object>> effectsApplied,
+        string attackResult)
     {
         yield return showDialog($"{attacker.cardName} uses Tie Up");
         yield return animations.PlayTieUpAnimation(attacker.transform, defender.transform);
@@ -28,7 +29,8 @@ public class Attack43Handler
         else
         {
             yield return animations.PlayAnimationNotEffective(defender.transform);
-            yield return showDialog($"{defender.cardName} runs away");
+            if (attackResult == "escaped")
+                yield return showDialog($"{defender.cardName} runs away");
         }
     }
 }

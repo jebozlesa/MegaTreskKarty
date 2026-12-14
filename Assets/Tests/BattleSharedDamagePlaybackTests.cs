@@ -782,7 +782,6 @@ public class BattleSharedDamagePlaybackTests
     [TestCase(20)]
     [TestCase(22)]
     [TestCase(23)]
-    [TestCase(26)]
     public void SharedBattleEffectPlayback_UnsupportedTypesUseTheUnknownPath(int type)
     {
         var playback = Type.GetType("BattleEffectPlayback, Assembly-CSharp", true);

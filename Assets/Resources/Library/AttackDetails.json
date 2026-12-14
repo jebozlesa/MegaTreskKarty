@@ -119,6 +119,6 @@
     {"id":119,"icon":"bicyclekick","description":"Often hits, with damage based on Speed and a chance for extra damage. A miss hurts you a little.\n\nUses: Moderate, rising steadily with Attack."},
     {"id":120,"icon":"worldchampion","description":"Slightly raise Strength and Charisma. Higher Charisma gives you a better chance at a larger Charisma boost.\n\nUses: Moderate, rising steadily with Defense."},
     {"id":121,"icon":"profootballIcon","description":"Start with Football, then follow up with a random move if both fighters are still standing.\n\nUses: Very few, rising slowly with Speed."},
-    {"id":123,"icon":"cursecat","description":"Deal light to moderate damage and gain a little Knowledge. An even chance to slightly lower the target's Strength, Attack, Defense, Speed and Knowledge.\n\nUses: Moderate, rising steadily with Knowledge."}
+    {"id":123,"icon":"cursecat","description":"Curse the target for a few turns. The curse has a small chance to stop their attack each turn.\n\nUses: Moderate, rising steadily with Knowledge."}
   ]
 }

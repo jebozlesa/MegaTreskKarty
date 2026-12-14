@@ -99,6 +99,63 @@ public class BattleTimelineBuilderTests
         Assert.IsInstanceOf<ArgumentOutOfRangeException>(error.InnerException);
     }
 
+    [TestCase("no_effect", "PlayAnimationNotEffective", null)]
+    [TestCase("escaped", "PlayAnimationNotEffective", "Target runs away")]
+    [TestCase("captured", "PlayAnimationTiedUp", "Target was captured")]
+    public void TieUpPlaybackAgreesWithTheCaptureOutcome(string result, string animation, string outcomeMessage)
+    {
+        var root = new GameObject("Tie Up playback test");
+        root.SetActive(false);
+        try
+        {
+            Type cardType = GetRuntimeType("Kard");
+            Type animationsType = GetRuntimeType("AttackAnimations");
+            var attackerObject = new GameObject("Captor");
+            var defenderObject = new GameObject("Target");
+            attackerObject.transform.SetParent(root.transform);
+            defenderObject.transform.SetParent(root.transform);
+            Component attacker = attackerObject.AddComponent(cardType);
+            Component defender = defenderObject.AddComponent(cardType);
+            cardType.GetField("cardName").SetValue(attacker, "Captor");
+            cardType.GetField("cardName").SetValue(defender, "Target");
+            Component animations = root.AddComponent(animationsType);
+
+            var messages = new List<string>();
+            Func<string, IEnumerator> showDialog = message =>
+            {
+                messages.Add(message);
+                return Array.Empty<object>().GetEnumerator();
+            };
+            var effectsApplied = new List<Dictionary<string, object>>();
+            if (result == "captured") effectsApplied.Add(new Dictionary<string, object> { ["type"] = 9 });
+            object context = Activator.CreateInstance(GetRuntimeType("AttackExecutionContext"), new object[]
+            {
+                attacker, defender, 0, 0, true, 0, animations, null, null, null,
+                showDialog, effectsApplied, result, null
+            });
+            var playback = (IEnumerator)GetRuntimeType("AttackRegistry").GetMethod("Execute")
+                .Invoke(null, new[] { (object)43, context });
+
+            var animationSteps = new List<string>();
+            while (playback.MoveNext())
+            {
+                Type step = playback.Current.GetType();
+                if (step.DeclaringType == animationsType) animationSteps.Add(step.Name);
+            }
+
+            Assert.AreEqual(2, animationSteps.Count);
+            StringAssert.Contains("PlayTieUpAnimation", animationSteps[0]);
+            StringAssert.Contains(animation, animationSteps[1]);
+            var expectedMessages = new List<string> { "Captor uses Tie Up", "Captor trying to catch enemy" };
+            if (outcomeMessage != null) expectedMessages.Add(outcomeMessage);
+            CollectionAssert.AreEqual(expectedMessages, messages);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
     [Test]
     public void ComboPlayback_RejectsInvalidLaterAttackBeforeYieldingTheFirst()
     {

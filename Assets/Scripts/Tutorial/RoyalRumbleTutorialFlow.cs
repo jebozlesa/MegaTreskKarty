@@ -40,6 +40,7 @@ public sealed class RoyalRumbleTutorialFlow
         && Stage != RoyalRumbleTutorialStage.Complete;
     public bool IsDone => Stage == RoyalRumbleTutorialStage.Complete;
     public bool IsInstructionVisible => Stage == RoyalRumbleTutorialStage.Instruction;
+    public bool IsFinalInstructionVisible => IsInstructionVisible && HintIndex == FinalHintIndex;
     public bool CanReplayInstruction => Stage == RoyalRumbleTutorialStage.AwaitingAction
         && IsActionHint(HintIndex);
     public bool AllowsCardPlacement => Stage == RoyalRumbleTutorialStage.AwaitingAction

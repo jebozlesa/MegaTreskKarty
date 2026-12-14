@@ -6,6 +6,19 @@ using UnityEngine;
 public class BattleRecentAttackCoverageTests
 {
     [Test]
+    public void CurseUsesExistingIconAndAnimations()
+    {
+        var playback = System.Type.GetType("BattleEffectPlayback, Assembly-CSharp", true);
+        var iconName = (string)playback.GetMethod("GetEffectName").Invoke(null, new object[] { 26 });
+        Assert.IsNotNull(Resources.Load<Sprite>("Game/EffectIcons/" + iconName));
+
+        string effects = ReadProjectFile("Assets", "Scripts", "Multiplayer", "BattleEffectPlayback.cs");
+        StringAssert.Contains("PlayCurseEndAnimation(card.transform)", effects);
+        string timeline = ReadProjectFile("Assets", "Scripts", "Multiplayer", "BattleTimeline", "BattleTimelinePlayback.cs");
+        StringAssert.Contains("PlayCurseStartAnimation(card.transform)", timeline);
+    }
+
+    [Test]
     public void AttackComponent_OwnsOnlyItsExistingAnimationReference()
     {
         var type = System.Type.GetType("Attack, Assembly-CSharp", true);
@@ -230,7 +243,7 @@ public class BattleRecentAttackCoverageTests
 
         string curse = ReadProjectFile("Assets", "Scripts", "Multiplayer", "AttackHandlers", "Attack123Handler.cs");
         StringAssert.Contains("PlayCurseAnimation(attacker.transform, defender.transform)", curse);
-        StringAssert.Contains("BattleValuePlayback.PlayDamage(", curse);
+        StringAssert.Contains("PlayAnimationNotEffective(defender.transform)", curse);
         StringAssert.Contains("uses Curse", curse);
         StringAssert.Contains("curses the enemy", curse);
 

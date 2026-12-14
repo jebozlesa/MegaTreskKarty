@@ -1361,7 +1361,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -2096,7 +2096,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -4702,7 +4702,7 @@ MonoBehaviour:
   m_text: 'Woman power
 
 
-    5 cash
+    10 cash
 
 
     buy here!'
@@ -5962,7 +5962,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -6177,7 +6177,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -7374,16 +7374,16 @@ MonoBehaviour:
   postTutorialSceneName: Main
   clientPackPrices:
   - packIndex: 0
-    price: 5
+    price: 10
     shopArtwork: {fileID: 99531578}
   - packIndex: 1
-    price: 5
+    price: 10
     shopArtwork: {fileID: 1965492452}
   - packIndex: 2
-    price: 5
+    price: 10
     shopArtwork: {fileID: 1835816470}
   - packIndex: 3
-    price: 5
+    price: 10
     shopArtwork: {fileID: 1162783391}
   introScreen: {fileID: 1021554675}
   shopScreen: {fileID: 600251588}
@@ -8513,7 +8513,7 @@ MonoBehaviour:
   m_text: 'Intellectuals
 
 
-    5 cash
+    10 cash
 
 
     buy here!'
@@ -8784,7 +8784,7 @@ MonoBehaviour:
   m_text: 'Japan civil wars
 
 
-    5 cash
+    10 cash
 
 
     buy here!'
@@ -9563,7 +9563,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -11227,7 +11227,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: 'buy here!
 
-    5 cashes'
+    10 cashes'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}

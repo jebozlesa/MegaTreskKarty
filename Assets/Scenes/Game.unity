@@ -8078,6 +8078,7 @@ MonoBehaviour:
   tutorialService: {fileID: 520951890}
   shellController: {fileID: 1135657040}
   tutorialCanvas: {fileID: 575752764}
+  environmentRandomizer: {fileID: 1644917292}
   hintPanels:
   - {fileID: 587999654}
   - {fileID: 834555504}
@@ -12557,7 +12558,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3611687493484161047, guid: c6ed0527a7e3ca24ba8a23cbce5c93e9, type: 3}
       propertyPath: m_fontColor.r
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3611687493484161047, guid: c6ed0527a7e3ca24ba8a23cbce5c93e9, type: 3}
       propertyPath: m_fontSizeBase
@@ -12569,7 +12570,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 602b954abbc346144ae1919ebdda6be8, type: 2}
     - target: {fileID: 3611687493484161047, guid: c6ed0527a7e3ca24ba8a23cbce5c93e9, type: 3}
       propertyPath: m_fontColor32.rgba
-      value: 4278190080
+      value: 4278190335
       objectReference: {fileID: 0}
     - target: {fileID: 3611687493484161047, guid: c6ed0527a7e3ca24ba8a23cbce5c93e9, type: 3}
       propertyPath: checkPaddingRequired

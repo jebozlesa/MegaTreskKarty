@@ -25,8 +25,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
     [SerializeField] private GameObject waitingTimerPanel;
     [SerializeField] private TMP_Text waitingTimerText;
 
-    [Header("Active Matches")]
-    [SerializeField] private GameObject activeMatchCountPanel;
+    [Header("Active Fights")]
     [SerializeField] private TMP_Text activeMatchCountText;
 
     private string playerId;
@@ -35,6 +34,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
     private Coroutine waitingHeartbeatCoroutine;
     private const float WaitingHeartbeatInterval = 5f;
     private const float ActiveMatchCountInterval = 30f;
+    private const string ActiveMatchCountUnavailable = "ACTIVE FIGHTS: -";
     private Coroutine activeMatchCountCoroutine;
     private bool activeMatchCountPending;
     private double waitingStartedAt;
@@ -82,7 +82,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
 
     private void StartActiveMatchCountRefresh()
     {
-        if (activeMatchCountCoroutine == null && activeMatchCountText != null && activeMatchCountPanel != null
+        if (activeMatchCountCoroutine == null && activeMatchCountText != null
             && serverFunctionsManager != null && isActiveAndEnabled && !applicationPaused && !string.IsNullOrEmpty(playerId)
             && matchmakingState != MatchmakingState.Starting)
             activeMatchCountCoroutine = StartCoroutine(RefreshActiveMatchCount());
@@ -95,7 +95,6 @@ public class MultiplayerLobbyUI : MonoBehaviour
             StopCoroutine(activeMatchCountCoroutine);
             activeMatchCountCoroutine = null;
         }
-        if (activeMatchCountPanel != null) activeMatchCountPanel.SetActive(false);
     }
 
     private IEnumerator RefreshActiveMatchCount()
@@ -109,7 +108,7 @@ public class MultiplayerLobbyUI : MonoBehaviour
                 serverFunctionsManager.GetActiveMatchCount(result => ApplyActiveMatchCount(result?.FunctionResult));
             }
             else if (!activeMatchCountPending)
-                activeMatchCountPanel.SetActive(false);
+                activeMatchCountText.text = ActiveMatchCountUnavailable;
             yield return interval;
         }
     }
@@ -124,10 +123,9 @@ public class MultiplayerLobbyUI : MonoBehaviour
         if (data?["success"]?.Type == JTokenType.Boolean && data["success"].Value<bool>()
             && count?.Type == JTokenType.Integer && int.TryParse(count.ToString(), out int total) && total >= 0)
         {
-            activeMatchCountText.text = $"ACTIVE MATCHES: {total}";
-            activeMatchCountPanel.SetActive(true);
+            activeMatchCountText.text = $"ACTIVE FIGHTS: {total}";
         }
-        else activeMatchCountPanel.SetActive(false);
+        else activeMatchCountText.text = ActiveMatchCountUnavailable;
     }
 
     private void OnEnable() => StartActiveMatchCountRefresh();

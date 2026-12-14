@@ -161,6 +161,32 @@ public class RoyalRumbleTutorialPresentationTests
     }
 
     [Test]
+    public void ShowingTheFinalInstructionEnablesBattleMusicBeforeItIsAcknowledged()
+    {
+        Type environmentType = Type.GetType("EnvironmentRandomizer, Assembly-CSharp", true);
+        var environment = controllerObject.AddComponent(environmentType);
+        SetField("environmentRandomizer", environment);
+        FieldInfo cue = environmentType.GetField("tutorialFinalHintReached", BindingFlags.Instance | BindingFlags.NonPublic);
+        object flow = GetFlow();
+        Restore(flow, "select_player_card", "select_attack", "confirm_attack");
+        AdvanceInformationalHint(flow, 3);
+
+        InvokeController("Render");
+        Assert.IsTrue(panels[8].activeSelf);
+        Assert.IsFalse((bool)cue.GetValue(environment));
+
+        AdvanceInformationalHint(flow, 1);
+        InvokeController("Render");
+        Assert.IsTrue(panels[9].activeSelf);
+        Assert.IsTrue((bool)cue.GetValue(environment));
+
+        CallFlow(flow, "AcknowledgeInstruction");
+        InvokeController("Render");
+        Assert.IsFalse(panels[9].activeSelf);
+        Assert.IsTrue((bool)cue.GetValue(environment));
+    }
+
+    [Test]
     public void CompletedTutorial_RestoresExitAndRemovesTemporaryHighlights()
     {
         object flow = GetFlow();

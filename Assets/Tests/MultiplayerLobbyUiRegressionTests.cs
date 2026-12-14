@@ -54,31 +54,35 @@ public class MultiplayerLobbyUiRegressionTests
     }
 
     [Test]
-    public void ActiveMatchCountShowsZeroAndUpdatesWithoutAffectingMatchmaking()
+    public void ActiveFightsStaysVisibleForZeroPositiveAndUnavailableCounts()
     {
         Component lobby = CreateLobbyComponent();
         GameObject panel = new GameObject("ActiveMatchCountPanel");
         createdObjects.Add(panel);
         Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
         Component label = panel.AddComponent(textType);
-        SetPrivateField(lobby, "activeMatchCountPanel", panel);
         SetPrivateField(lobby, "activeMatchCountText", label);
-        panel.SetActive(false);
+
+        InvokePrivate(lobby, "ApplyActiveMatchCount", (object)null);
+        Assert.IsTrue(panel.activeSelf);
+        Assert.AreEqual("ACTIVE FIGHTS: -", ReadTextProperty(label));
 
         InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":0}");
         Assert.IsTrue(panel.activeSelf);
-        Assert.AreEqual("ACTIVE MATCHES: 0", ReadTextProperty(label));
+        Assert.AreEqual("ACTIVE FIGHTS: 0", ReadTextProperty(label));
         InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":7}");
-        Assert.AreEqual("ACTIVE MATCHES: 7", ReadTextProperty(label));
+        Assert.AreEqual("ACTIVE FIGHTS: 7", ReadTextProperty(label));
 
         InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":false}");
-        Assert.IsFalse(panel.activeSelf);
+        Assert.IsTrue(panel.activeSelf);
+        Assert.AreEqual("ACTIVE FIGHTS: -", ReadTextProperty(label));
         var state = lobby.GetType().GetField("matchmakingState", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.AreEqual("Idle", state.GetValue(lobby).ToString());
 
         SetPrivateField(lobby, "applicationPaused", true);
         InvokePrivate(lobby, "ApplyActiveMatchCount", "{\"success\":true,\"activeMatchCount\":8}");
-        Assert.IsFalse(panel.activeSelf);
+        Assert.IsTrue(panel.activeSelf);
+        Assert.AreEqual("ACTIVE FIGHTS: -", ReadTextProperty(label));
     }
 
     [Test]

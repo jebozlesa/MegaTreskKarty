@@ -355,15 +355,16 @@ public class LeaderboardRuntimeTests
         StringAssert.DoesNotContain("leaderboardScrollRect: {fileID: 0}", scene);
         StringAssert.Contains("backgroundImage: {fileID:", scene);
         StringAssert.DoesNotContain("backgroundImage: {fileID: 0}", scene);
-        StringAssert.Contains("mode: mp", scene);
-        StringAssert.Contains("mode: rr", scene);
-        string bushidoMeta = File.ReadAllText(Path.Combine(
-            Application.dataPath, "Resources", "Backgrounds", "Library", "libraryBushido.png.meta"));
-        Match bushidoGuid = Regex.Match(bushidoMeta, @"(?m)^guid:\s*(?<value>\S+)");
-        Assert.IsTrue(bushidoGuid.Success);
-        StringAssert.IsMatch(
-            @"mode: campaign:bushido\r?\n\s+sprite: \{fileID: -?[1-9]\d*, guid: "
-            + bushidoGuid.Groups["value"].Value + ",", scene);
+        string backgroundMeta = File.ReadAllText(Path.Combine(
+            Application.dataPath, "Resources", "Backgrounds2", "rebricek.jpg.meta"));
+        Match backgroundGuid = Regex.Match(backgroundMeta, @"(?m)^guid:\s*(?<value>\S+)");
+        Assert.IsTrue(backgroundGuid.Success);
+        foreach (string mode in new[] { "rr", "mp", BushidoMode })
+        {
+            StringAssert.IsMatch(
+                $@"mode: {mode}\r?\n\s+sprite: \{{fileID: -?[1-9]\d*, guid: {backgroundGuid.Groups["value"].Value},",
+                scene);
+        }
         StringAssert.Contains("minimumSwipeDistance: 80", scene);
         Assert.AreEqual(1, Regex.Matches(scene, "m_MethodName: SelectNextMode").Count);
         Assert.AreEqual(1, Regex.Matches(scene, "m_MethodName: SelectPreviousMode").Count);

@@ -329,6 +329,8 @@ public class TutorialOnboardingRegressionTests
             Image preview = AddUi<Image>(confirmation, "Selected Pack Artwork");
             marketplace.GetField("purchasePackPreview", privateInstance).SetValue(manager, preview);
             var clientPacks = (System.Collections.IList)marketplace.GetField("clientPackPrices").GetValue(manager);
+            foreach (object pack in clientPacks)
+                Assert.AreEqual(10, pack.GetType().GetField("price").GetValue(pack));
             AssignArtwork(clientPacks[0], firstArtwork);
             AssignArtwork(clientPacks[1], secondArtwork);
 

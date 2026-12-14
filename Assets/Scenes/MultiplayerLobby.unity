@@ -556,7 +556,6 @@ MonoBehaviour:
   entryCheckUnavailableDialog: {fileID: 936628142}
   waitingTimerPanel: {fileID: 1224637228}
   waitingTimerText: {fileID: 790162623}
-  activeMatchCountPanel: {fileID: 2050050100}
   activeMatchCountText: {fileID: 2050050109}
 --- !u!1 &380207367
 GameObject:
@@ -2641,12 +2640,12 @@ GameObject:
   - component: {fileID: 2050050103}
   - component: {fileID: 2050050102}
   m_Layer: 5
-  m_Name: Active Match Count
+  m_Name: Active Fights
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &2050050101
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2663,10 +2662,10 @@ RectTransform:
   - {fileID: 2050050111}
   m_Father: {fileID: 1082034037}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -174, y: -850}
-  m_SizeDelta: {x: 600, y: 94}
+  m_AnchorMin: {x: 0.5, y: 1}
+  m_AnchorMax: {x: 0.5, y: 1}
+  m_AnchoredPosition: {x: 0, y: -66}
+  m_SizeDelta: {x: 460, y: 76}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2050050102
 MonoBehaviour:
@@ -2741,7 +2740,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: -14, y: -14}
+  m_SizeDelta: {x: -10, y: -10}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2050050106
 MonoBehaviour:
@@ -2793,7 +2792,7 @@ GameObject:
   - component: {fileID: 2050050110}
   - component: {fileID: 2050050109}
   m_Layer: 5
-  m_Name: Active Matches Label
+  m_Name: Active Fights Label
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2819,7 +2818,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text:
+  m_text: 'ACTIVE FIGHTS: -'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
   m_sharedMaterial: {fileID: 171505189889510487, guid: efbfd225e2d46f64abb47a6520eb2c9c, type: 2}
@@ -2846,12 +2845,12 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 58
+  m_fontSize: 46
   m_fontSizeBase: 150
   m_fontWeight: 400
   m_enableAutoSizing: 1
   m_fontSizeMin: 34
-  m_fontSizeMax: 58
+  m_fontSizeMax: 46
   m_fontStyle: 1
   m_HorizontalAlignment: 2
   m_VerticalAlignment: 512

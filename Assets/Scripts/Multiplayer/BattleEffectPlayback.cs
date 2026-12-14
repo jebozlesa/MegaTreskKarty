@@ -151,6 +151,10 @@ public static class BattleEffectPlayback
         {
             yield return animations.PlayFearEndAnimation(card.transform);
         }
+        else if (animations != null && effectType == 26)
+        {
+            yield return animations.PlayCurseEndAnimation(card.transform);
+        }
 
         Debug.LogWarning(
             $"[EFFECT_ICON] Removing {effectName} from {(isMyCard ? "MY" : "ENEMY")} card {card.cardName}"
@@ -196,6 +200,8 @@ public static class BattleEffectPlayback
                 return "Calm";
             case 24:
                 return "Poison";
+            case 26:
+                return "curse";
             default:
                 Debug.LogWarning($"[BattleEffectPlayback] Unknown effect type: {effectType}");
                 return null;

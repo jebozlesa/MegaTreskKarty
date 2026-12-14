@@ -9,6 +9,7 @@ public class EnvironmentRandomizer : MonoBehaviour
 
     public Image backgroundImage;
     private AudioSource audioSource;
+    private bool tutorialFinalHintReached;
 
     private void Start()
     {
@@ -53,9 +54,10 @@ public class EnvironmentRandomizer : MonoBehaviour
 
     private void UpdateAudioState()
     {
+        if (audioSource == null) return;
         GameAudioSettings.ApplyMasterAudioState();
 
-        if (audioSource.clip != null && GameAudioSettings.ShouldPlayBackgroundMusic())
+        if (audioSource.clip != null && GameAudioSettings.ShouldPlayBackgroundMusic(tutorialFinalHintReached))
         {
             if (!audioSource.isPlaying) audioSource.Play();
         }
@@ -63,6 +65,12 @@ public class EnvironmentRandomizer : MonoBehaviour
         {
             audioSource.Stop();
         }
+    }
+
+    public void OnTutorialFinalHintShown()
+    {
+        tutorialFinalHintReached = true;
+        UpdateAudioState();
     }
 
     private void OnDestroy()

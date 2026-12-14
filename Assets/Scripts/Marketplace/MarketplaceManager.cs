@@ -12,7 +12,7 @@ using UnityEngine.UI;
 public class MarketplaceManager : MonoBehaviour
 {
     private const string MainCurrencyCode = "SK";
-    private const int DefaultPackPrice = 5;
+    private const int DefaultPackPrice = 10;
     private const string PendingPurchasePrefix = "PendingPackPurchase:";
     private const string PendingPurchaseMessage = "A PURCHASE IS PENDING. SELECT THE SAME PACK AGAIN TO CHECK IT.";
 

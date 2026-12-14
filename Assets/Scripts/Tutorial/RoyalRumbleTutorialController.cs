@@ -13,6 +13,7 @@ public sealed class RoyalRumbleTutorialController : MonoBehaviour
     [SerializeField] private TutorialService tutorialService;
     [SerializeField] private RoyalRumbleShellController shellController;
     [SerializeField] private Canvas tutorialCanvas;
+    [SerializeField] private EnvironmentRandomizer environmentRandomizer;
 
     [Header("Tutorial Presentation")]
     [SerializeField] private GameObject[] hintPanels = new GameObject[HintCount];
@@ -467,6 +468,8 @@ public sealed class RoyalRumbleTutorialController : MonoBehaviour
             GameObject panel = hintPanels[flow.HintIndex];
             panel.SetActive(true);
             panel.transform.SetAsLastSibling();
+            if (flow.IsFinalInstructionVisible)
+                environmentRandomizer?.OnTutorialFinalHintShown();
         }
         else if (flow.CanReplayInstruction)
         {

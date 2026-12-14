@@ -574,7 +574,8 @@ public static class AttackRegistry
                     ctx.Defender,
                     ctx.Animations,
                     ctx.ShowDialog,
-                    ctx.EffectsApplied
+                    ctx.EffectsApplied,
+                    ctx.AttackResult
                 )
             ),
             [44] = new AttackDefinition("Corruption", ctx =>
@@ -1559,12 +1560,7 @@ public static class AttackRegistry
                 Attack123Handler.Execute(
                     ctx.Attacker,
                     ctx.Defender,
-                    ctx.Damage,
-                    ctx.IsMyAttack,
                     ctx.Animations,
-                    ctx.CardAnimator,
-                    ctx.PlayerLifeBar,
-                    ctx.EnemyLifeBar,
                     ctx.ShowDialog,
                     ctx.AttackResult
                 )
